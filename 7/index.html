@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拒绝服务攻击与单播逆向路由转发 · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">拒绝服务攻击与单播逆向路由转发</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">24</span></span>
+    <button id="btnVoice" title="语音开关">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击跳页"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>第 1 句 · 0/0</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const PAGES = [{"page":1,"title":"拒绝服务攻击与单播逆向路由转发","frames":29,"last":"assets/frames/s001_f28.png","sentences":[{"index":0,"text":"欢迎来到网络安全与攻防课程。本节课讲授工作任务七，拒绝服务攻击与单播逆向路由转发。","audio":"assets/audio_synced/n001_s00.mp3","targetFrame":28,"fromFrame":null,"toFrame":null}]},{"page":2,"title":"知识目标","frames":22,"last":"assets/frames/s002_f21.png","sentences":[{"text":"首先明确本节课的三个目标。知识目标要理解TCP三次握手过程、DoS攻击原理，还有应对源地址欺骗的防范措施。","index":0,"targetFrame":6,"audio":"assets/audio_synced/n002_s00.mp3","fromFrame":3,"toFrame":6},{"text":"技能目标要掌握DoS攻击的发起方式和命令、单播逆向路由转发的配置，以及URPF严格模式和松散模式的区别与应用场景。","index":1,"targetFrame":14,"audio":"assets/audio_synced/n002_s01.mp3","fromFrame":7,"toFrame":14},{"text":"思政目标，研究攻击方法是为了更有效地实施防御，应树立法律意识和安全责任，做到懂原理、精实践、能渗透、防得住。","index":2,"targetFrame":21,"audio":"assets/audio_synced/n002_s02.mp3","fromFrame":20,"toFrame":21}]},{"page":3,"title":"工作任务","frames":4,"last":"assets/frames/s003_f03.png","sentences":[{"index":0,"text":"结合真实场景展开分析。公网上的黑客对学校Web服务器发动了一种特殊的拒绝服务攻击，该攻击者的请求全部用了虚假的源IP地址。","audio":"assets/audio_synced/n003_s01.mp3","targetFrame":2},{"index":1,"text":"管理员接到投诉说访问学校网站极为缓慢，经查看发现同一时间有大量随机公网IP和服务器建立半连接，于是初步判定是DoS攻击。","audio":"assets/audio_synced/n003_s02.mp3","targetFrame":2},{"index":2,"text":"管理员向运营商申请在路由器上启用URPF单播逆向路由转发，将源IP地址是假的数据包直接丢弃，攻击得到有效缓解。","audio":"assets/audio_synced/n003_s03.mp3","targetFrame":3},{"index":3,"text":"攻防两条线清晰：黑客用海量虚假源地址的半连接耗尽服务器资源，运营商用URPF在入口处识别并丢弃假包。","audio":"assets/audio_synced/n003_s04.mp3","targetFrame":3}]},{"page":4,"title":"任务目标","frames":8,"last":"assets/frames/s004_f07.png","sentences":[{"index":0,"text":"该案例对应两条主线：黑客如何对Web服务器发动DoS，运营商如何在R1接口开启URPF来防范。随后从头讲原理。","audio":"assets/audio_synced/n004_s01.mp3","targetFrame":7}]},{"page":5,"title":"第一次握手：连接请求报文","frames":18,"last":"assets/frames/s005_f17.png","sentences":[{"index":0,"text":"要懂这种攻击，得先看TCP三次握手。第一次握手，客户机发一个连接请求报文，标志位SYN置1，带上序列号SEQ等于X，意思是请求同步字节编号。","audio":"assets/audio_synced/n005_s01.mp3","targetFrame":13},{"index":1,"text":"这里SYN是同步序列编号，SEQ是序列号，表示当前传输字节的编号。服务器收到后要返回一个确认应答。","audio":"assets/audio_synced/n005_s02.mp3","targetFrame":14},{"index":2,"text":"三次握手的作用，是为每次发送的数据量做协商和跟踪，确保收发同步。目前字节编号是X，下一次就是X加1。","audio":"assets/audio_synced/n005_s03.mp3","targetFrame":15},{"index":3,"text":"应掌握这次握手里，客户机用一个带SYN标志的报文发起请求，这是后面攻击的关键——攻击者就发该请求，却永远不完成后续步骤。","audio":"assets/audio_synced/n005_s04.mp3","targetFrame":16},{"index":4,"text":"SEQ等于X相当于客户机的身份标识，理解了这一点，即理解攻击者伪造源IP等于伪造身份。","audio":"assets/audio_synced/n005_s05.mp3","targetFrame":17}]},{"page":6,"title":"第二次握手过程","frames":11,"last":"assets/frames/s006_f10.png","sentences":[{"index":0,"text":"第二次握手，服务器回一个确认报文，SYN和ACK都置1，序列号是Y，确认编号ACK等于X加1，意思是对客户机的同步请求做出应答。","audio":"assets/audio_synced/n006_s01.mp3","targetFrame":7},{"index":1,"text":"ACK是确认编号，表示期望对方下一次发送的字节编号。","audio":"assets/audio_synced/n006_s02.mp3","targetFrame":8},{"index":2,"text":"服务器此时也宣布自己的序列号是Y，下一次编号是Y加1。","audio":"assets/audio_synced/n006_s03.mp3","targetFrame":8},{"index":3,"text":"这次握手的本质，是服务器确认了客户的请求，同时告诉对方自己的起始编号。","audio":"assets/audio_synced/n006_s04.mp3","targetFrame":9},{"index":4,"text":"注意服务器发完该报文后，就在等待客户机的最后一次确认，该等待会占用服务器资源——这正是攻击者要利用的软肋。","audio":"assets/audio_synced/n006_s05.mp3","targetFrame":9},{"index":5,"text":"即，服务器一旦回了第二次握手，就为该连接预留了资源，如果对方始终不来确认，资源就被白白占用。","audio":"assets/audio_synced/n006_s06.mp3","targetFrame":10}]},{"page":7,"title":"第三次握手过程","frames":10,"last":"assets/frames/s007_f09.png","sentences":[{"index":0,"text":"第三次握手，客户机再发一个确认报文，序列号是X加1，确认编号是Y加1，表示对服务器同步序号的应答。","audio":"assets/audio_synced/n007_s01.mp3","targetFrame":5},{"index":1,"text":"到这一步，双方确认编号都对上了，连接才真正建立，可以开始传数据。","audio":"assets/audio_synced/n007_s02.mp3","targetFrame":6},{"index":2,"text":"这最后一次确认里带着客户机的身份标识，证明它确实收到了服务器的回应。","audio":"assets/audio_synced/n007_s03.mp3","targetFrame":8},{"index":3,"text":"三次握手的精髓就是一来二去三个包，双方互相确认收发能力正常。","audio":"assets/audio_synced/n007_s04.mp3","targetFrame":9}]},{"page":8,"title":"三次握手全过程：一个请求，两个确认","frames":17,"last":"assets/frames/s008_f16.png","sentences":[{"index":0,"text":"把三次握手串起来看，就是一个请求加两个确认：客户机发SYN请求，服务器回SYN加ACK确认，客户机再回ACK确认。三步走完连接建立，之后才能传数据。","audio":"assets/audio_synced/n008_s01.mp3","targetFrame":16}]},{"page":9,"title":"请求报文(假意)","frames":30,"last":"assets/frames/s009_f29.png","sentences":[{"index":0,"text":"现在看攻击如何利用漏洞。攻击者用源地址欺骗的方式，发一个SYN请求，但把源IP换成假的，然后故意不完成三次握手。","audio":"assets/audio_synced/n009_s01.mp3","targetFrame":18},{"index":1,"text":"服务器的第二次握手报文发往相应的假IP，自然石沉大海，第一次、第二次、第三次的确认全部超时。","audio":"assets/audio_synced/n009_s02.mp3","targetFrame":24},{"index":2,"text":"服务器为了维持这些半连接状态，会反复重发确认、长时间等待，资源被一点点耗尽，直到瘫痪。这正是所谓的SYN洪泛攻击。","audio":"assets/audio_synced/n009_s03.mp3","targetFrame":29}]},{"page":10,"title":"大量确认报文找不到目的地址（超时）","frames":20,"last":"assets/frames/s010_f19.png","sentences":[{"index":0,"text":"分析该图，攻击者源源不断地发出源IP虚假的SYN请求，服务器对应产生大量确认报文，却找不到真实的目的地址，全部超时。","audio":"assets/audio_synced/n010_s01.mp3","targetFrame":10},{"index":1,"text":"攻击者故意不完成三次握手，让服务器资源持续消耗直至瘫痪，而攻击者自己几乎不用付出什么代价。","audio":"assets/audio_synced/n010_s02.mp3","targetFrame":19}]},{"page":11,"title":"采用虚假IP发动攻击可以有效隐藏踪迹，增加维护难度和溯源成本","frames":5,"last":"assets/frames/s011_f04.png","sentences":[{"index":0,"text":"为何攻击者偏爱虚假IP？因为这样可以有效隐藏踪迹，让管理员难以维护、溯源成本极高——你查到的源地址从根本上不存在。","audio":"assets/audio_synced/n011_s01.mp3","targetFrame":4},{"index":1,"text":"更狠的是，服务器第二次握手的报文因为找不到真实源IP无法投递，三次握手永远完不成。服务器为了维持半连接，要消耗三倍等待时长和大量系统资源。所以这种攻击的破坏力不在流量多大，而在于精准利用TCP连接机制，用较小的代价撬动服务器耗尽资源。","audio":"assets/audio_synced/n011_s02.mp3","targetFrame":4}]},{"page":12,"title":"■loose：松散模式，安全性较低，应用于路由非对称称场合","frames":8,"last":"assets/frames/s012_f07.png","sentences":[{"index":0,"text":"防御登场了。运营商在路由器接口上启用URPF，即单播逆向路由转发，专门防范基于源地址欺骗的攻击。它的原理很朴素：把数据包的源IP地址和路由表做匹配，分析该源地址是否可信、该从哪个接口到达，以此判断真假。","audio":"assets/audio_synced/n012_s01.mp3","targetFrame":7},{"index":1,"text":"配置上进入接口后用urpf strict或urpf loose选择模式。loose是松散模式，安全性较低，适合路由非对称的场合；strict是严格模式，安全性高，适合路由对称的场合。选哪种要看实际网络环境。","audio":"assets/audio_synced/n012_s02.mp3","targetFrame":7}]},{"page":13,"title":"黑客路由器","frames":20,"last":"assets/frames/s013_f19.png","sentences":[{"index":0,"text":"先理解松散模式loose。它不检查数据包从哪个接口进来，只要路由表里存在该源地址的路由项，就认为源地址合法，按目的IP正常转发。","audio":"assets/audio_synced/n013_s01.mp3","targetFrame":14},{"index":1,"text":"这张图，黑客路由器收到的包源是192.168.2.10，只要R2路由表里有对应的网段条目，就放行转给下一跳。","audio":"assets/audio_synced/n013_s02.mp3","targetFrame":16},{"index":2,"text":"松散模式的好处是兼容非对称路由，坏处是判断宽松，攻击者的假包只要地址落在已知网段就能溜过去。","audio":"assets/audio_synced/n013_s03.mp3","targetFrame":19}]},{"page":14,"title":"条件一：检查路由表中是否存在该源路由项","frames":14,"last":"assets/frames/s014_f13.png","sentences":[{"index":0,"text":"松散模式的检查有两个条件。条件一，检查路由表中是否存在该源路由项；条件二，检查入接口和路由条目的出接口是否相同。不过在loose模式下，第二个条件的约束是放宽的。","audio":"assets/audio_synced/n014_s01.mp3","targetFrame":10},{"index":1,"text":"响应动作是：满足条件就转发到下一跳，不满足就丢弃。看R2路由表里的条目，不同网段对应不同出接口，松散模式只要找到源地址对应的条目就不深究接口匹配。","audio":"assets/audio_synced/n014_s02.mp3","targetFrame":13}]},{"page":15,"title":"条件一：检查路由表中是否存在该源路由项","frames":14,"last":"assets/frames/s015_f13.png","sentences":[{"index":0,"text":"现在对比严格模式strict。它同样检查两个条件：路由表里有没有该源路由项，以及入接口和出接口是否一致。","audio":"assets/audio_synced/n015_s01.mp3","targetFrame":7},{"index":1,"text":"区别在于，strict模式要求接口必须匹配——数据包从哪个接口进来，和路由表里回该源地址该走的出接口必须是同一个。","audio":"assets/audio_synced/n015_s02.mp3","targetFrame":10},{"index":2,"text":"这张图，入接口和出接口的箭头一目了然。loose只做第一层判断，strict两层都严格检查。","audio":"assets/audio_synced/n015_s03.mp3","targetFrame":13}]},{"page":16,"title":"条件一：检查路由表中是否存在该源路由项","frames":2,"last":"assets/frames/s016_f01.png","sentences":[{"index":0,"text":"严格模式的判断更严：先看路由表是否有源路由项，再看入接口和路由条目的出接口是否相同。两个条件都满足才转发，否则丢弃。","audio":"assets/audio_synced/n016_s01.mp3","targetFrame":0},{"index":1,"text":"从这张图的strict标注你能看出，它把接口匹配这一关卡得很死，虚假源地址的包较难蒙混过关。","audio":"assets/audio_synced/n016_s02.mp3","targetFrame":1}]},{"page":17,"title":"条件一：检查路由表中是否存在该源路由项","frames":3,"last":"assets/frames/s017_f02.png","sentences":[{"index":0,"text":"继续看strict模式的响应动作：条件一源路由项存在、条件二入出接口相同，两个都满足才转发，否则丢弃。","audio":"assets/audio_synced/n017_s01.mp3","targetFrame":0},{"index":1,"text":"这里要应掌握一个结论：在对称环境里，strict模式更安全，因为进出接口本来就该一致，严格检查不会误伤正常流量。","audio":"assets/audio_synced/n017_s02.mp3","targetFrame":2}]},{"page":18,"title":"条件一：检查路由表中是否存在该源路由项","frames":3,"last":"assets/frames/s018_f02.png","sentences":[{"index":0,"text":"再看非对称环境。同样这两个条件，但在非对称路由里，数据包进来和出去的接口天然可能不同。","audio":"assets/audio_synced/n018_s01.mp3","targetFrame":0},{"index":1,"text":"这时候如果还用strict严格核对接口，就会把本来合法的流量当成假的丢掉，这正是严格模式在非对称环境的局限。","audio":"assets/audio_synced/n018_s02.mp3","targetFrame":2}]},{"page":19,"title":"条件一：检查路由表中是否存在该源路由项","frames":9,"last":"assets/frames/s019_f08.png","sentences":[{"index":0,"text":"分析该场景，路由表里各网段的出接口清清楚楚，strict模式一路严格检查。一旦遇到接口不匹配的情况，链路就会出现拥堵甚至中断。","audio":"assets/audio_synced/n019_s01.mp3","targetFrame":8},{"index":1,"text":"这提示本节，模式选择不能一味求严，要看实际网络是对称还是非对称。","audio":"assets/audio_synced/n019_s02.mp3","targetFrame":8}]},{"page":20,"title":"条件一：检查路由表中是否存在该源路由项","frames":6,"last":"assets/frames/s020_f05.png","sentences":[{"index":0,"text":"继续分析该路由表和strict检查。当严格模式误判了合法流量的源地址，这些包被错误丢弃，业务流量通不了，就会在链路上形成拥堵。","audio":"assets/audio_synced/n020_s01.mp3","targetFrame":4},{"index":1,"text":"所以同样的strict配置，在不同网络环境里效果可能截然相反，理解环境比应掌握命令更重要。","audio":"assets/audio_synced/n020_s02.mp3","targetFrame":5}]},{"page":21,"title":"条件一：检查路由表中是否存在该源路由项","frames":8,"last":"assets/frames/s021_f07.png","sentences":[{"index":0,"text":"分析该图，入接口和出接口的标注关键，strict模式要求两者匹配，一旦不匹配就触发丢弃，这里的拥堵正是错误丢弃合法流量的后果。","audio":"assets/audio_synced/n021_s01.mp3","targetFrame":2},{"index":1,"text":"把G2 slash 0 slash 0该接口和路由表条目对照起来看，即理解严格检查是如何一回事了。","audio":"assets/audio_synced/n021_s02.mp3","targetFrame":4},{"index":2,"text":"所以配置URPF时一定要先厘清楚网络的对称性，否则严格模式反而会添乱。","audio":"assets/audio_synced/n021_s03.mp3","targetFrame":7}]},{"page":22,"title":"条件一：检查路由表中是否存在该源路由项","frames":3,"last":"assets/frames/s022_f02.png","sentences":[{"index":0,"text":"这一页聚焦接口和拥堵的关系。严格模式在接口不匹配时丢弃报文，G2 slash 0 slash 0这条链路因此出现拥堵。","audio":"assets/audio_synced/n022_s01.mp3","targetFrame":2},{"index":1,"text":"需从中吸取的教训是：防御机制配置错了，本身也会变成问题。","audio":"assets/audio_synced/n022_s02.mp3","targetFrame":2}]},{"page":23,"title":"在对称环境中，strict模式更为安全；（进一步检查接口是否","frames":20,"last":"assets/frames/s023_f19.png","sentences":[{"index":0,"text":"最后把两种模式放在一起对比。在对称环境里，strict模式更安全，因为它额外检查接口是否匹配，假包无处遁形。","audio":"assets/audio_synced/n023_s01.mp3","targetFrame":10},{"index":1,"text":"但在非对称环境里，strict模式会错误拦截合法用户的流量，这时候就得改用loose松散模式。","audio":"assets/audio_synced/n023_s02.mp3","targetFrame":14},{"index":2,"text":"所以应掌握一句话：对称用strict、非对称用loose。选对模式，URPF才能在挡住攻击的同时不误伤自己人。","audio":"assets/audio_synced/n023_s03.mp3","targetFrame":19}]},{"page":24,"title":"敬请批评指正","frames":26,"last":"assets/frames/s024_f25.png","sentences":[{"index":0,"text":"本节课讲授至此。理解了TCP三次握手，认清了攻击者用虚假源IP制造半连接耗尽服务器资源的手法。","audio":"assets/audio_synced/n024_s01.mp3","targetFrame":23},{"index":1,"text":"也掌握了URPF严格与松散两种模式的原理和适用场景。谢谢学习者聆听，敬请批评指正。","audio":"assets/audio_synced/n024_s02.mp3","targetFrame":25}]}];
+const ASSETS={}; function A(path){return path}
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function staticSrc(p){return A(PAGES[p-1].last)}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+
+// preload every frame of the current page into memory so switching is instant
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=0;f<nf;f++){
+    const im=new Image();
+    im.src=frameSrc(cur,f);
+    frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(0,Math.min(nf-1,f));
+  if(f===lastShown) return;           // skip redundant DOM writes
+  lastShown=f;
+  if(frameImgs[f] && frameImgs[f].complete){
+    img.src=frameImgs[f].src;          // from memory cache -> no decode lag
+  }else{
+    img.src=frameSrc(cur,f);
+  }
+  img.alt=`第${cur}页 动画第${f+1}/${nf}帧`;
+}
+
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const eff=(cur===1)?Math.max(s.targetFrame,page().frames-1):((cur===2&&s.toFrame!==undefined)?s.toFrame:s.targetFrame);
+  $('info').innerHTML=`<span class="pulse"></span>第 ${sentIdx+1}/${ss.length} 句 · 画面帧 ${eff+1}/${page().frames}`;
+}
+
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } }
+
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  const prevTarget = sentIdx===0 ? 0 : ss[sentIdx-1].targetFrame;
+  const target = (cur===1)?Math.max(s.targetFrame,page().frames-1):s.targetFrame;
+  // Slide 2: each sentence owns a frame range so the original step-by-step
+  // PPT animation unfolds exactly when that goal is being spoken.
+  const ranged = (cur===2 && s.fromFrame!==undefined && s.toFrame!==undefined);
+  const from = ranged ? s.fromFrame : target;
+  const to   = ranged ? s.toFrame   : target;
+  const frameFor = r => (from===to) ? to : Math.round(from+(to-from)*Math.min(1,r/0.08));
+  advancing=true;
+  cancelLoop();
+  showFrame(from);
+  updateInfo(); markCues();
+  segStart=performance.now();
+
+  const useClock = started && voiceOn;
+  if(!useClock){
+    const dur=Math.max(900,(to-from)*300+700);
+    segDur=dur;
+    function tick(t){
+      if(!advancing) return;
+      const r=Math.min(1,(t-segStart)/dur);
+      showFrame(frameFor(r));
+      $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+      if(r<1) rafId=requestAnimationFrame(tick);
+      else { advancing=false; showFrame(to); sentIdx++; playSentence(); }
+    }
+    rafId=requestAnimationFrame(tick);
+    return;
+  }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(to);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  function loop(){
+    if(!advancing) return;
+    let r=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+    }
+    showFrame(frameFor(r));
+    $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+
+function stopAll(){
+  advancing=false; cancelLoop(); audio.pause();
+}
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function startExperience(){
+  hideGate();
+  // unlock audio with a silent play inside this user gesture
+  try{
+    audio.src=A(sents()[0].audio); audio.currentTime=0;
+    const p=audio.play();
+    if(p&&p.then) p.catch(()=>{});
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    $('bar').style.width='0%';
+  }
+  preloadFrames();
+  if(!started){ showFrame(cur===1?page().frames-1:0); return; }  // wait for the click-to-start gate
+  if(!paused) playSentence();
+}
+
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    pauseAt = pauseAt || 0;
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+$('progress').addEventListener('click',e=>{
+  const r=e.currentTarget.getBoundingClientRect();
+  const frac=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  const ss=sents();
+  const i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  if(!started) startExperience();
+  stopAll(); paused=false; $('playPause').textContent='❚❚';
+  sentIdx=i; playSentence();
+});
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+renderPage(true);
+
+
+
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+</body>
+</html>

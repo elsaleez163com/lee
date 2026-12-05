@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生成树选举攻击与防御策略 · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">生成树选举攻击与防御策略</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">29</span></span>
+    <button id="btnVoice" title="语音开关">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击跳页"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>第 1 句 · 0/0</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const PAGES = [{"page":1,"title":"与攻防技术","frames":1,"last":"assets/frames/s001_f00.png","sentences":[{"index":0,"text":"欢迎来到网络安全与攻防课程。本节课讲授工作任务一，生成树选举攻击与防御策略。","audio":"assets/audio_synced/n001_s00.mp3","targetFrame":0}]},{"page":2,"title":"1","frames":23,"last":"assets/frames/s002_f22.png","sentences":[{"index":0,"text":"首先明确本节课的三个目标。知识目标，应深入理解生成树是如何逐步选出根网桥、根端口和指定端口的，深入理解选举逻辑。","audio":"assets/audio_synced/n002_s00.mp3","targetFrame":7,"fromFrame":4,"toFrame":7},{"index":1,"text":"技能目标，应能看懂一次生成树攻击的表征，并且会动手在华为交换机上完成防攻击的配置。","audio":"assets/audio_synced/n002_s01.mp3","targetFrame":15,"fromFrame":8,"toFrame":15},{"index":2,"text":"思政目标，研究攻击方法旨在更有效地实施防御，应树立法律意识和安全责任，做到懂原理、精实践、能渗透、防得住。","audio":"assets/audio_synced/n002_s02.mp3","targetFrame":22,"fromFrame":21,"toFrame":22}]},{"page":3,"title":"工作任务","frames":4,"last":"assets/frames/s003_f03.png","sentences":[{"index":0,"text":"本节从一个真实场景切入。某企业合并后，一名员工产生不法意图，试图窃取另一家企业技术部主机里的机密数据，其采用的手段是将木马和生成树欺骗组合起来用。","audio":"assets/audio_synced/n003_s00.mp3","targetFrame":3},{"index":1,"text":"攻击者擅自把自己的交换机接到核心的SW1和SW2上，伪装成根交换机，这样本来该走正常路径的流量就会重定向至该设备，账号密码在传输中被攻击者截获。","audio":"assets/audio_synced/n003_s01.mp3","targetFrame":3},{"index":2,"text":"管理员后来发现一个异常现象：内网主机上网都正常，但地址池里的IP数量没有减少，说明有人在私设DHCP服务，再结合生成树异常，判断出这是一次精心策划的劫持。","audio":"assets/audio_synced/n003_s02.mp3","targetFrame":3},{"index":3,"text":"于是管理员在交换机上启用DHCP监听、配置信任端口，对非信任端口的应答报文直接丢弃，同时通告全员警惕陌生链接和木马，问题才被阻断。","audio":"assets/audio_synced/n003_s03.mp3","targetFrame":3}]},{"page":4,"title":"任务目标】【1】技术部主机盗取工程部主机账户信息；【2】管理","frames":7,"last":"assets/frames/s004_f06.png","sentences":[{"index":0,"text":"该案例对应两条主线，一是攻击者如何偷数据，二是管理员如何阻断攻击。","audio":"assets/audio_synced/n004_s00.mp3","targetFrame":0},{"index":1,"text":"攻击这条线，核心是伪造生成树报文、操纵根网桥选举，让流量改道经过攻击者；防御这条线，核心是边缘端口加BPDU保护，让伪造报文失效。","audio":"assets/audio_synced/n004_s01.mp3","targetFrame":3},{"index":2,"text":"随后就沿着这条攻防主线，把里面的技术原理一层层拆开，先看生成树本身是如何工作的。","audio":"assets/audio_synced/n004_s02.mp3","targetFrame":6}]},{"page":5,"title":"生成树攻击定义与危害","frames":25,"last":"assets/frames/s005_f24.png","sentences":[{"index":0,"text":"本节的重点，是生成树的四步选举流程和边缘端口的配置；难点，则是理解攻击为何能成立，即根网桥一旦被操纵，整个网络会如何被带偏。","audio":"assets/audio_synced/n005_s00.mp3","targetFrame":14},{"index":1,"text":"为何说根网桥是关键？因为它是整棵生成树的计算基准，根一旦被攻击者控制，后面所有端口的角色都会围着攻击者重新计算。","audio":"assets/audio_synced/n005_s01.mp3","targetFrame":19},{"index":2,"text":"建议学习者带着问题学习：攻击者到底利用了哪一处漏洞？防御又为何偏偏选边缘端口？理解上述两个问题，本任务的目标即达成。","audio":"assets/audio_synced/n005_s02.mp3","targetFrame":24}]},{"page":6,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":8,"last":"assets/frames/s006_f07.png","sentences":[{"index":0,"text":"先复习基础。生成树协议，即STP，本质是为了解决二层环路问题，它通过在冗余链路里阻塞部分端口，把有环的网络修剪成一棵无环的树。","audio":"assets/audio_synced/n006_s00.mp3","targetFrame":2},{"index":1,"text":"它的计算分四步：先选根网桥，再在非根网桥上选根端口，然后每个网段选指定端口，最后把剩下的端口全部阻塞。","audio":"assets/audio_synced/n006_s01.mp3","targetFrame":4},{"index":2,"text":"这四步的顺序切勿记乱，因为后面所有的攻击和防御分析，都是沿着该顺序展开的。","audio":"assets/audio_synced/n006_s02.mp3","targetFrame":7}]},{"page":7,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":2,"last":"assets/frames/s007_f01.png","sentences":[{"index":0,"text":"下面再次梳理这四个步骤：根网桥、根端口、指定端口、阻塞端口。这一步看似重复，其实是在帮你建立一套固定的思考顺序，后面判断任何一个端口角色都按该顺序来。","audio":"assets/audio_synced/n007_s00.mp3","targetFrame":1},{"index":1,"text":"为何反复强调？因为生成树的计算是环环相扣的，前一步的结论直接决定后一步的结果。请学习者在心里应掌握这条链条，随后看攻击者伪造报文时，可以发现攻击者正是从第一步——根网桥选举——就开始动手脚的。","audio":"assets/audio_synced/n007_s01.mp3","targetFrame":1}]},{"page":8,"title":"SW3","frames":8,"last":"assets/frames/s008_f07.png","sentences":[{"index":0,"text":"第一步选根网桥，靠的是网桥ID。网桥ID由优先级加上MAC地址拼成，谁的数值最小，谁就当根。","audio":"assets/audio_synced/n008_s00.mp3","targetFrame":3},{"index":1,"text":"这里有个反直觉的地方：优先级不是越大越而是数值越小越优先，众多人在这里出现失误。","audio":"assets/audio_synced/n008_s01.mp3","targetFrame":4},{"index":2,"text":"分析拓扑里三台交换机的优先级，SW2是4096，另外两台都是32768，4096最小，所以SW2顺理成章地成为根网桥。","audio":"assets/audio_synced/n008_s02.mp3","targetFrame":5},{"index":3,"text":"应掌握该比较规则，后面攻击者伪造一个更小的优先级来抢根，正是利用了这一点。","audio":"assets/audio_synced/n008_s03.mp3","targetFrame":6},{"index":4,"text":"所以根网桥的选举其实实质是比较数值大小，谁小谁当根，这是理解攻击的第一把关键。","audio":"assets/audio_synced/n008_s04.mp3","targetFrame":7}]},{"page":9,"title":"典型任务：生成树选举经历四个流程与备用链路判断方式：","frames":1,"last":"assets/frames/s009_f00.png","sentences":[{"index":0,"text":"把根网桥这一步放回整体流程看，它是整个生成树计算的起点和基准。所有的路径成本、端口角色，都是相对于根来描述的，没有根就谈不上后面的计算。","audio":"assets/audio_synced/n009_s00.mp3","targetFrame":0},{"index":1,"text":"后面的根端口、指定端口如何选，全都是以这棵树的根为参照来算的。换言之，根定在哪，哪条链路是主干、哪条是备份就基本定了。","audio":"assets/audio_synced/n009_s01.mp3","targetFrame":0},{"index":2,"text":"也正因为它是起点，攻击者才把这里当成最想篡改的环节——根一旦被攻击者控制，后面全跟着错。应掌握这一点，攻击的原理即可抓住七成。","audio":"assets/audio_synced/n009_s02.mp3","targetFrame":0}]},{"page":10,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":2,"last":"assets/frames/s010_f01.png","sentences":[{"index":0,"text":"注意这四步是环环相扣的递进关系：根网桥定下来，才谈得上根端口，再谈指定端口，最后才是阻塞。前一步的输出就是后一步的输入，顺序不能颠倒。","audio":"assets/audio_synced/n010_s00.mp3","targetFrame":1},{"index":1,"text":"一旦根网桥被攻击者控制，后面三步的计算结果都会被带偏，整棵生成树就落到其掌控里。攻击者甚至能决定哪条链路转发、哪条阻塞，这正是选举攻击的真正危害——用最小的代价撬动整个二层网络。","audio":"assets/audio_synced/n010_s01.mp3","targetFrame":1}]},{"page":11,"title":"SW3","frames":12,"last":"assets/frames/s011_f11.png","sentences":[{"index":0,"text":"第二步选根端口，即每台非根网桥上，挑一个离根最近的口作为向上转发的出口。","audio":"assets/audio_synced/n011_s00.mp3","targetFrame":0},{"index":1,"text":"判断依据有先后顺序：先比路径成本，成本相同再比对端端口优先级，还相同就比端口值，数值小的胜出。","audio":"assets/audio_synced/n011_s01.mp3","targetFrame":3},{"index":2,"text":"路径成本和链路带宽相关，这里规定百兆链路的成本是19，带宽越高成本越低。","audio":"assets/audio_synced/n011_s02.mp3","targetFrame":6},{"index":3,"text":"例如从SW3到根网桥SW2，如果走两段百兆链路，成本就是19加19等于38。","audio":"assets/audio_synced/n011_s03.mp3","targetFrame":8},{"index":4,"text":"本节即沿着该规则，逐条比较各条路径，选出成本最小的端口作为根端口。","audio":"assets/audio_synced/n011_s04.mp3","targetFrame":11}]},{"page":12,"title":"32768.00-d0-f8-00-11-11","frames":5,"last":"assets/frames/s012_f04.png","sentences":[{"index":0,"text":"继续看根端口的选举，核心在于比较到根网桥的路径成本累加值。","audio":"assets/audio_synced/n012_s00.mp3","targetFrame":0},{"index":1,"text":"SW3有两条路：直连根网桥成本是19，绕经SW1则是19加19等于38，两条路一对比高低立判。","audio":"assets/audio_synced/n012_s01.mp3","targetFrame":2},{"index":2,"text":"因为19小于38，直连的那条路径更优，SW3的直连端口就被选为根端口，也即图中标注的相应的成本最小的端口。","audio":"assets/audio_synced/n012_s02.mp3","targetFrame":4}]},{"page":13,"title":"32768.00-d0-f8-00-11-11","frames":9,"last":"assets/frames/s013_f08.png","sentences":[{"index":0,"text":"将两条路径放在一起对比，一条是19加19等于38，另一条是单跳的19。","audio":"assets/audio_synced/n013_s00.mp3","targetFrame":0},{"index":1,"text":"生成树永远选累加成本最小的那条路，这与导航时选择最短路径的道理一致。","audio":"assets/audio_synced/n013_s01.mp3","targetFrame":3},{"index":2,"text":"所以理解路径成本如何累加，是判断根端口、乃至于后面哪个端口该被阻塞的关键，这一步不能含糊。","audio":"assets/audio_synced/n013_s02.mp3","targetFrame":5},{"index":3,"text":"把成本算对了，整个拓扑的转发方向即可推出来。","audio":"assets/audio_synced/n013_s03.mp3","targetFrame":8}]},{"page":14,"title":"32768.00-d0-f8-00-11-11","frames":5,"last":"assets/frames/s014_f04.png","sentences":[{"index":0,"text":"那如果两条路径成本一样该如何办呢？这正是选举规则设计得巧妙的地方——它永远准备了下一级判据。","audio":"assets/audio_synced/n014_s00.mp3","targetFrame":0},{"index":1,"text":"它会继续往下比，先比对端端口优先级，再比端口值，一级一级比下去，直到分出胜负为止。端口值通常对应端口编号，例如F0 slash 1就比F0 slash 2优先。","audio":"assets/audio_synced/n014_s01.mp3","targetFrame":2},{"index":2,"text":"这种逐级打破平局的思想，保证了任何情况下都能选出一个唯一的结果，不会出现模棱两可、两台交换机各选各的混乱局面，这正是协议严谨性的体现。","audio":"assets/audio_synced/n014_s02.mp3","targetFrame":4}]},{"page":15,"title":"32768.00-d0-f8-00-11-11","frames":5,"last":"assets/frames/s015_f04.png","sentences":[{"index":0,"text":"本节将该例子补全。在SW3上，到根网 bridge成本最小的相应的端口被选为根端口，它的成本是19。","audio":"assets/audio_synced/n015_s00.mp3","targetFrame":0},{"index":1,"text":"而绕经SW1的那条路径成本是38，明显更差，自然不会被选为根端口。","audio":"assets/audio_synced/n015_s01.mp3","targetFrame":2},{"index":2,"text":"请学习者对着图，把该比较过程在自己心里完整走一遍，这一步走通了，后面就顺了。","audio":"assets/audio_synced/n015_s02.mp3","targetFrame":4}]},{"page":16,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":1,"last":"assets/frames/s016_f00.png","sentences":[{"index":0,"text":"到这里，根网桥和根端口这两步已经完成，回顾四步流程的进度，前两步解决的是整棵树的方向问题。","audio":"assets/audio_synced/n016_s00.mp3","targetFrame":0},{"index":1,"text":"根端口解决的是每台交换机往哪里走，而指定端口解决的是每个网段由谁来转发，两者关注的层面不同：一个看设备，一个看链路。","audio":"assets/audio_synced/n016_s01.mp3","targetFrame":0},{"index":2,"text":"根网桥定了，根端口定了，随后进入第三步——在每个网段上选举指定端口，将每条链路的转发负责人也确定下来。","audio":"assets/audio_synced/n016_s02.mp3","targetFrame":0}]},{"page":17,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":2,"last":"assets/frames/s017_f01.png","sentences":[{"index":0,"text":"我再强调一次这四步的顺序，因为它不是走一遍就结束，而是贯穿生成树的整个生命周期。","audio":"assets/audio_synced/n017_s00.mp3","targetFrame":1},{"index":1,"text":"每次网络拓扑发生变化，例如链路断开、交换机重启，生成树都会按该顺序重新计算一遍，收敛出新的无环拓扑。","audio":"assets/audio_synced/n017_s01.mp3","targetFrame":1},{"index":2,"text":"等你后面看到黑客伪造BPDU报文的时候就会理解，攻击者恰恰是在第一步——根网桥选举——就注入了虚假信息，逼着全网重新计算，把恶意交换机算成根，这才是攻击真正的入口。","audio":"assets/audio_synced/n017_s02.mp3","targetFrame":1}]},{"page":18,"title":"SW3","frames":4,"last":"assets/frames/s018_f03.png","sentences":[{"index":0,"text":"第三步是选指定端口，即每个网段上由哪个端口负责转发数据。","audio":"assets/audio_synced/n018_s00.mp3","targetFrame":0},{"index":1,"text":"判断依据同样是路径成本最小，如果成本相同，再比较所在网桥的地址，地址小的胜出。","audio":"assets/audio_synced/n018_s01.mp3","targetFrame":2},{"index":2,"text":"看SW1和SW3之间的这段网段，两端各有一个F0斜杠1端口，需从中选出一个作为指定端口，负责该链路的转发。","audio":"assets/audio_synced/n018_s02.mp3","targetFrame":3}]},{"page":19,"title":"SW3","frames":8,"last":"assets/frames/s019_f07.png","sentences":[{"index":0,"text":"来算这段网段两端的路径成本。注意指定端口比的是各自到根网桥的成本，SW1侧直连根，成本是19；SW3侧要绕经SW1，成本是19加19等于38。","audio":"assets/audio_synced/n019_s00.mp3","targetFrame":0},{"index":1,"text":"19比38小，说明SW1这一侧离根更近、路径更优，所以它这端的端口被选为指定端口，负责这段链路的数据转发。","audio":"assets/audio_synced/n019_s01.mp3","targetFrame":4},{"index":2,"text":"这里要和根端口区分开：根端口是本交换机选一个出口，指定端口是这段网段选一个入口，别把两者混在一起。指定端口确定后，这段网段的流量转发就由它负责。","audio":"assets/audio_synced/n019_s02.mp3","targetFrame":7}]},{"page":20,"title":"SW3","frames":7,"last":"assets/frames/s020_f06.png","sentences":[{"index":0,"text":"假如两端的路径成本恰好相同，规则还有后续判据：继续比较端口所在网桥的地址，谁的MAC地址数值小，谁那一端胜出。这相当于给每条链路的两端排了个先后，避免难以判定的僵局。","audio":"assets/audio_synced/n020_s00.mp3","targetFrame":0},{"index":1,"text":"图里两条路径都是19加19等于38，成本完全打平，这时候就得靠网桥地址该条件来最终裁决，地址小的那端成为指定端口。应掌握，比较的始终是数值，越小越优先。","audio":"assets/audio_synced/n020_s01.mp3","targetFrame":6}]},{"page":21,"title":"根据路径成本根据网桥地址最小","frames":7,"last":"assets/frames/s021_f06.png","sentences":[{"index":0,"text":"总结指定端口的比较规则：先比路径成本，成本一样再比所在网桥地址，数值小的取胜。","audio":"assets/audio_synced/n021_s00.mp3","targetFrame":1},{"index":1,"text":"这里顺便理解一下网桥ID的构成——优先级和MAC地址组合在一起。图中SW2是4096开头，SW1和SW3是32768开头，正因为SW2优先级更小，它才当上了根。","audio":"assets/audio_synced/n021_s01.mp3","targetFrame":6}]},{"page":22,"title":"SW3","frames":6,"last":"assets/frames/s022_f05.png","sentences":[{"index":0,"text":"经过这一轮比较，指定端口就确定下来了，即图中标注的相应的端口，由它负责这段网段的转发任务。","audio":"assets/audio_synced/n022_s00.mp3","targetFrame":0},{"index":1,"text":"到这里，每个网段上负责转发的端口都已经选生成树的骨架基本搭起来了。可以发现，前面那些看似繁琐的比较规则，最终是将每一段链路的转发权唯一地确定下来，这正是无环网络的基础。","audio":"assets/audio_synced/n022_s01.mp3","targetFrame":5}]},{"page":23,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":1,"last":"assets/frames/s023_f00.png","sentences":[{"index":0,"text":"再次将视角拉回全局。前三步——根网桥、根端口、指定端口——都已经确定，应转发的端口随之确定。","audio":"assets/audio_synced/n023_s00.mp3","targetFrame":0},{"index":1,"text":"剩下的那些既不是根端口、也不是指定端口的端口，就进入第四步，被阻塞掉。这些端口不是没用，而是作为备份留着，一旦主链路故障，它们会被唤醒接替转发，这正是生成树冗余设计的精髓。","audio":"assets/audio_synced/n023_s01.mp3","targetFrame":0}]},{"page":24,"title":"选举根网桥在非根网桥选举根端口在每个网段选举指定端口阻塞非根","frames":2,"last":"assets/frames/s024_f01.png","sentences":[{"index":0,"text":"第四步，阻塞非根端口和非指定端口，这是生成树消除环路的关键动作。","audio":"assets/audio_synced/n024_s00.mp3","targetFrame":1},{"index":1,"text":"所有没被选上的端口一律进入阻塞状态，不再转发数据帧，但仍在监听报文。由此，网络上就不会形成闭环，避免了广播风暴和MAC地址表震荡。阻塞端口平时不转发，主链路一旦中断即接替转发，既防环又冗余，这两个目标在这里同时实现了。","audio":"assets/audio_synced/n024_s01.mp3","targetFrame":1}]},{"page":25,"title":"SW3","frames":15,"last":"assets/frames/s025_f14.png","sentences":[{"index":0,"text":"分析该完整拓扑。根交换机旁边的链路是主链路，处于转发状态；而那条备份链路对应的端口被打上叉号，表示被阻塞。","audio":"assets/audio_synced/n025_s00.mp3","targetFrame":7},{"index":1,"text":"这里藏着一个重要规律：在生成树里，根交换机对边的链路往往作为备份被阻塞，因为它的路径成本最高。","audio":"assets/audio_synced/n025_s01.mp3","targetFrame":9},{"index":2,"text":"理解了该规律，再分析后面的攻击过程就清楚了——攻击者要做的，恰恰就是想办法改变这种阻塞格局，让流量改道经过攻击者。","audio":"assets/audio_synced/n025_s02.mp3","targetFrame":12},{"index":3,"text":"所以这一步是读懂整个攻击原理的铺垫。","audio":"assets/audio_synced/n025_s03.mp3","targetFrame":14}]},{"page":26,"title":"黑客伪造生成树选举报文，将自身选举为根网桥。从而劫持流量，盗","frames":8,"last":"assets/frames/s026_f07.png","sentences":[{"index":0,"text":"现在进入攻击环节。前面重点讲解了选举规则，就是为了看清楚攻击者到底利用了哪一处漏洞。","audio":"assets/audio_synced/n026_s00.mp3","targetFrame":4},{"index":1,"text":"黑客接入交换机后，伪造生成树报文，对外声称自己有一个极小的网桥ID，比真正的根还小。按照规则，数值最小的当根，于是其攻击者交换机被骗，误把其选为根网桥。","audio":"assets/audio_synced/n026_s01.mp3","targetFrame":6},{"index":2,"text":"根一被夺走，全网流量的转发路径就会向攻击者倾斜，本来走主链路的数据被引导到攻击者一侧，劫持的条件由此具备了。","audio":"assets/audio_synced/n026_s02.mp3","targetFrame":7}]},{"page":27,"title":"黑客伪造生成树选举报文，将自身选举为根网桥。从而劫持流量，盗","frames":14,"last":"assets/frames/s027_f13.png","sentences":[{"index":0,"text":"看攻击完成后的效果。伪造的报文把黑客交换机推举成了根，原来的主备关系被全面改写，一些链路被阻塞、一些被迫转发。","audio":"assets/audio_synced/n027_s00.mp3","targetFrame":0},{"index":1,"text":"结果是，工程部主机的流量不再走原来的安全路径，而是绕到黑客的交换机上转了一圈，账号密码等敏感信息在传输中被攻击者窃取。","audio":"assets/audio_synced/n027_s01.mp3","targetFrame":4},{"index":2,"text":"这正是为何生成树欺骗攻击危害巨大——它不动其应用、不碰其主机，只在二层暗中改一条转发路径，即毫无察觉地泄了密。","audio":"assets/audio_synced/n027_s02.mp3","targetFrame":9},{"index":3,"text":"理解原理之后，再分析如何防范，就有针对性了。","audio":"assets/audio_synced/n027_s03.mp3","targetFrame":13}]},{"page":28,"title":"1","frames":14,"last":"assets/frames/s028_f13.png","sentences":[{"index":0,"text":"最后看防御。核心思路一句话：把连接终端的端口设成边缘端口，不让它们参与生成树选举。","audio":"assets/audio_synced/n028_s00.mp3","targetFrame":13},{"index":1,"text":"为何这样有效？因为边缘端口默认不处理选举报文，黑客接上去发的伪造BPDU从根本上影响不到拓扑计算。","audio":"assets/audio_synced/n028_s01.mp3","targetFrame":13},{"index":2,"text":"华为设备上，进入接口后执行stp edged-port enable设为边缘端口，再执行stp bpdu-protection开启BPDU保护。","audio":"assets/audio_synced/n028_s02.mp3","targetFrame":13},{"index":3,"text":"思科设备对应的命令是spanning-tree portfast和bpduguard enable，道理完全一样，只是命令写法不同。","audio":"assets/audio_synced/n028_s03.mp3","targetFrame":13},{"index":4,"text":"更关键的是BPDU保护：一旦边缘端口收到BPDU，交换机立即把该端口shutdown掉，攻击当场失效并告警。，防御不是去堵漏洞本身，而是让攻击报文从根本上不起作用。","audio":"assets/audio_synced/n028_s04.mp3","targetFrame":13}]},{"page":29,"title":"敬请批评指正","frames":27,"last":"assets/frames/s029_f26.png","sentences":[{"index":0,"text":"本节课讲授至此。现回顾，先理解了生成树四步选举的完整逻辑，理解了为何根网桥是整个计算的基准。","audio":"assets/audio_synced/n029_s00.mp3","targetFrame":24},{"index":1,"text":"又看清了黑客如何通过伪造一个更小的网桥ID来操纵根网桥选举、把流量引到自己这边实现劫持，理解了攻击的本质是欺骗选举而非破坏设备。","audio":"assets/audio_synced/n029_s01.mp3","targetFrame":25},{"index":2,"text":"最后掌握了用边缘端口加BPDU保护来防范的配置方法，让伪造报文从根本上影响不了拓扑。希望学习者把攻与防两条线都记牢，谢谢学习者聆听，敬请批评指正。","audio":"assets/audio_synced/n029_s02.mp3","targetFrame":26}]}];
+const ASSETS={}; function A(path){return path}
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function staticSrc(p){return A(PAGES[p-1].last)}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+
+// preload every frame of the current page into memory so switching is instant
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=0;f<nf;f++){
+    const im=new Image();
+    im.src=frameSrc(cur,f);
+    frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(0,Math.min(nf-1,f));
+  if(f===lastShown) return;           // skip redundant DOM writes
+  lastShown=f;
+  if(frameImgs[f] && frameImgs[f].complete){
+    img.src=frameImgs[f].src;          // from memory cache -> no decode lag
+  }else{
+    img.src=frameSrc(cur,f);
+  }
+  img.alt=`第${cur}页 动画第${f+1}/${nf}帧`;
+}
+
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const eff=(cur===1)?Math.max(s.targetFrame,page().frames-1):((cur===2&&s.toFrame!==undefined)?s.toFrame:s.targetFrame);
+  $('info').innerHTML=`<span class="pulse"></span>第 ${sentIdx+1}/${ss.length} 句 · 画面帧 ${eff+1}/${page().frames}`;
+}
+
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } }
+
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  const prevTarget = sentIdx===0 ? 0 : ss[sentIdx-1].targetFrame;
+  const target = (cur===1)?Math.max(s.targetFrame,page().frames-1):s.targetFrame;
+  // Slide 2: each sentence owns a frame range so the original step-by-step
+  // PPT animation unfolds exactly when that goal is being spoken.
+  const ranged = (cur===2 && s.fromFrame!==undefined && s.toFrame!==undefined);
+  const from = ranged ? s.fromFrame : target;
+  const to   = ranged ? s.toFrame   : target;
+  const frameFor = r => (from===to) ? to : Math.round(from+(to-from)*Math.min(1,r/0.08));
+  advancing=true;
+  cancelLoop();
+  showFrame(from);
+  updateInfo(); markCues();
+  segStart=performance.now();
+
+  const useClock = started && voiceOn;
+  if(!useClock){
+    const dur=Math.max(900,(to-from)*300+700);
+    segDur=dur;
+    function tick(t){
+      if(!advancing) return;
+      const r=Math.min(1,(t-segStart)/dur);
+      showFrame(frameFor(r));
+      $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+      if(r<1) rafId=requestAnimationFrame(tick);
+      else { advancing=false; showFrame(to); sentIdx++; playSentence(); }
+    }
+    rafId=requestAnimationFrame(tick);
+    return;
+  }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(to);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  function loop(){
+    if(!advancing) return;
+    let r=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+    }
+    showFrame(frameFor(r));
+    $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+
+function stopAll(){
+  advancing=false; cancelLoop(); audio.pause();
+}
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function startExperience(){
+  hideGate();
+  // unlock audio with a silent play inside this user gesture
+  try{
+    audio.src=A(sents()[0].audio); audio.currentTime=0;
+    const p=audio.play();
+    if(p&&p.then) p.catch(()=>{});
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    $('bar').style.width='0%';
+  }
+  preloadFrames();
+  if(!started){ showFrame(0); return; }  // wait for the click-to-start gate
+  if(!paused) playSentence();
+}
+
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    pauseAt = pauseAt || 0;
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+$('progress').addEventListener('click',e=>{
+  const r=e.currentTarget.getBoundingClientRect();
+  const frac=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  const ss=sents();
+  const i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  if(!started) startExperience();
+  stopAll(); paused=false; $('playPause').textContent='❚❚';
+  sentIdx=i; playSentence();
+});
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+renderPage(true);
+
+
+
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+</body>
+</html>
