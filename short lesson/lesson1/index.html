@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生成树选举攻击与防御策略 · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+  <style>
+/* ===== TECH POLISH CSS v1 START ===== */
+/* 幻灯片展示区：玻璃底座 + 双层描边 + 青蓝发光 */
+.slide-wrap::before{
+  content:"";position:absolute;z-index:1;pointer-events:none;
+  width:min(94%,1180px);height:min(94%,700px);
+  border-radius:18px;
+  background:linear-gradient(135deg,rgba(255,255,255,.72),rgba(228,240,252,.42));
+  border:1px solid rgba(120,165,215,.35);
+  box-shadow:0 24px 60px rgba(38,78,132,.18),inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.stage{
+  background:
+    radial-gradient(ellipse 60% 70% at 50% 44%,rgba(255,255,255,.92) 0%,rgba(255,255,255,0) 70%),
+    radial-gradient(circle at 12% 18%,rgba(47,127,224,.10),transparent 42%),
+    radial-gradient(circle at 88% 82%,rgba(26,156,98,.08),transparent 42%),
+    linear-gradient(155deg,#f2f7fc 0%,#e6eff8 52%,#dbe8f5 100%);
+}
+#slideImg{
+  border-radius:10px;
+  box-shadow:
+    0 22px 56px rgba(38,78,132,.24),
+    0 0 0 1px rgba(120,165,215,.35),
+    0 0 0 6px rgba(255,255,255,.55),
+    0 0 28px rgba(47,127,224,.14);
+  transition:box-shadow .5s ease;
+}
+#slideImg:hover{
+  box-shadow:
+    0 26px 66px rgba(38,78,132,.30),
+    0 0 0 1px rgba(47,127,224,.5),
+    0 0 0 6px rgba(255,255,255,.7),
+    0 0 40px rgba(47,127,224,.28);
+}
+/* 导航按钮：玻璃拟态 + 霓虹描边 */
+.nav{
+  background:rgba(255,255,255,.86);
+  border:1px solid rgba(47,127,224,.3);
+  box-shadow:0 6px 18px rgba(47,127,224,.18),inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:all .28s cubic-bezier(.22,.78,.25,1);
+}
+.nav:hover{
+  border-color:var(--accent);color:var(--accent);
+  box-shadow:0 10px 26px rgba(47,127,224,.35),0 0 0 4px rgba(47,127,224,.12);
+}
+/* 顶栏：深蓝渐变 + 玻璃质感 */
+.topbar{
+  background:linear-gradient(100deg,#0f3b7a 0%,#1c5fb0 55%,#2f7fe0 100%);
+  box-shadow:0 4px 22px rgba(15,59,122,.28);
+  color:#fff;
+}
+.topbar b,.topbar .counter b{color:#fff}
+.topbar .counter,.topbar .tag{color:#eaf3ff}
+.topbar .tag{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.14)}
+.topbar button{
+  background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:#fff;
+}
+.topbar button:hover{background:rgba(255,255,255,.26)}
+.topbar button.on{background:rgba(255,255,255,.9);border-color:#fff;color:#0f3b7a}
+.topbar .dot{box-shadow:0 0 10px #7fc4ff}
+/* ===== 转场动画增强：光晕扫过 + 更流畅缓动 ===== */
+@keyframes fxSlide{0%{opacity:0;transform:translateX(72px) scale(.985);filter:blur(3px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:none;filter:none}}
+@keyframes fxZoom{0%{opacity:0;transform:scale(1.12);filter:blur(4px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:scale(1);filter:none}}
+@keyframes fxPixelBase{from{opacity:.45;filter:brightness(1.35) saturate(1.2)}to{opacity:1;filter:none}}
+#slideImg.fx-slide,#slideImg.fx-zoom{animation-duration:.7s;animation-timing-function:cubic-bezier(.16,.9,.3,1)}
+/* 切换时的青蓝光环脉冲（覆盖在图片上的柔和光圈） */
+.fx-halo{
+  position:absolute;z-index:4;pointer-events:none;border-radius:50%;
+  width:120px;height:120px;left:50%;top:50%;margin:-60px 0 0 -60px;
+  border:2px solid rgba(47,127,224,.55);
+  box-shadow:0 0 30px rgba(47,127,224,.4),inset 0 0 24px rgba(47,127,224,.22);
+  opacity:0;transform:scale(.4);
+}
+.fx-halo.run{animation:fxHaloPulse .75s cubic-bezier(.16,.9,.3,1) forwards}
+@keyframes fxHaloPulse{
+  0%{opacity:.85;transform:scale(.35)}
+  100%{opacity:0;transform:scale(4.2)}
+}
+/* 扫描线更细腻 */
+.fx-scanline{
+  background:linear-gradient(90deg,transparent,rgba(47,127,224,.5),transparent);
+  height:3px;box-shadow:0 0 14px rgba(47,127,224,.4);
+}
+/* 角标更醒目 */
+.fx-corner{border-color:rgba(47,127,224,.75)!important;box-shadow:0 0 10px rgba(47,127,224,.3)}
+/* 数据边框更清晰 */
+.fx-frame{border-color:rgba(47,127,224,.42)!important}
+/* 字幕卡片：柔和玻璃高亮 */
+.cue.active{
+  border-color:rgba(47,127,224,.6);
+  background:linear-gradient(100deg,rgba(230,240,252,.96),rgba(240,247,255,.92));
+  box-shadow:0 4px 16px rgba(47,127,224,.16),inset 3px 0 0 var(--accent);
+  transform:translateX(2px);transition:all .3s ease;
+}
+/* ===== TECH POLISH CSS v1 END ===== 
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">生成树选举攻击与防御策略</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">29</span></span>
+    <button id="btnVoice" title="语音开关">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击跳页"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>第 1 句 · 0/0</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const PAGES = [{"page":1,"title":"网络安全与攻防技术","frames":2,"last":"assets/frames/s001_f01.png","sentences":[{"index":0,"text":"欢迎来到网络安全与攻防课程。本节课讲授工作任务一，生成树欺骗攻击与防御策略。","audio":"assets/audio_synced/n001_s00.mp3","targetFrame":1,"fromFrame":0,"toFrame":1}]},{"page":2,"title":"STP的价值与隐忧","frames":13,"last":"assets/frames/s002_f12.png","sentences":[{"index":0,"text":"协议缺乏身份验证，任何设备均可发送BPDU，埋下伪造与欺骗隐患。","audio":"assets/audio_synced/n002_s00.mp3","targetFrame":3,"fromFrame":0,"toFrame":3},{"index":1,"text":"STP选举根桥、阻塞冗余端口消除二层环路，是保障网络稳定转发的核心协议。","audio":"assets/audio_synced/n002_s01.mp3","targetFrame":7,"fromFrame":4,"toFrame":7},{"index":2,"text":"攻击者伪造BPDU谎称新根桥，把流量劫持到恶意路径。","audio":"assets/audio_synced/n002_s02.mp3","targetFrame":11,"fromFrame":8,"toFrame":11}]},{"page":3,"title":"前沿趋势与课程总结","frames":7,"last":"assets/frames/s003_f06.png","sentences":[{"index":0,"text":"本部分围绕生成树欺骗攻击与防御策略的技术实现展开，相关概念与配置方法需要结合网络协议的工作机制来理解。","audio":"assets/audio_synced/n003_s00.mp3","targetFrame":6,"fromFrame":0,"toFrame":6}]},{"page":4,"title":"决定端口角色","frames":27,"last":"assets/frames/s004_f26.png","sentences":[{"index":0,"text":"转发(Forwarding) / 阻塞(Blocking)。","audio":"assets/audio_synced/n004_s00.mp3","targetFrame":8,"fromFrame":0,"toFrame":8},{"index":1,"text":"核心漏洞：交换机无条件信任更优BPDU，可被伪造利用。","audio":"assets/audio_synced/n004_s01.mp3","targetFrame":16,"fromFrame":9,"toFrame":16},{"index":2,"text":"冗余连接若失控会形成环路，导致广播风暴、带宽耗尽甚至网络瘫痪。","audio":"assets/audio_synced/n004_s02.mp3","targetFrame":25,"fromFrame":17,"toFrame":25}]},{"page":5,"title":"发送优先级为0的“超级选票”","frames":20,"last":"assets/frames/s005_f19.png","sentences":[{"index":0,"text":"无需高权限，接入层发一个低优先级伪造BPDU即可令合法根桥退位。","audio":"assets/audio_synced/n005_s00.mp3","targetFrame":5,"fromFrame":0,"toFrame":5},{"index":1,"text":"协议层面缺少对网桥协议数据单元源的验证机制。","audio":"assets/audio_synced/n005_s01.mp3","targetFrame":12,"fromFrame":6,"toFrame":12},{"index":2,"text":"BPDU含根桥优先级、路径成本等信息，交换机据此更新生成树、选举根桥。","audio":"assets/audio_synced/n005_s02.mp3","targetFrame":18,"fromFrame":13,"toFrame":18}]},{"page":6,"title":"1. 拓扑篡改","frames":24,"last":"assets/frames/s006_f23.png","sentences":[{"index":0,"text":"一旦控制生成树，攻击者便掌握了数据的生杀大权。","audio":"assets/audio_synced/n006_s00.mp3","targetFrame":7,"fromFrame":0,"toFrame":7},{"index":1,"text":"无声息地抓取敏感数据，甚至修改通信内容。","audio":"assets/audio_synced/n006_s01.mp3","targetFrame":14,"fromFrame":8,"toFrame":14},{"index":2,"text":"通过持续发送或丢弃网桥协议数据单元，制造网络瘫痪。","audio":"assets/audio_synced/n006_s02.mp3","targetFrame":22,"fromFrame":15,"toFrame":22}]},{"page":7,"title":"攻击者潜入","frames":21,"last":"assets/frames/s007_f20.png","sentences":[{"index":0,"text":"合法交换机误认攻击者为新根桥，重算生成树，流量流向错误路径。","audio":"assets/audio_synced/n007_s00.mp3","targetFrame":6,"fromFrame":0,"toFrame":6},{"index":1,"text":"攻击者控制数据流实施中间人攻击，窃听、篡改通信。","audio":"assets/audio_synced/n007_s01.mp3","targetFrame":12,"fromFrame":7,"toFrame":12},{"index":2,"text":"MAC地址表漂移、端口角色变化，一次无声的网络地震。","audio":"assets/audio_synced/n007_s02.mp3","targetFrame":19,"fromFrame":13,"toFrame":19}]},{"page":8,"title":"03核心防御技术  ««","frames":9,"last":"assets/frames/s008_f08.png","sentences":[{"index":0,"text":"启用BPDU保护，实时检测并丢弃伪造BPDU，阻止其干扰生成树计算。","audio":"assets/audio_synced/n008_s00.mp3","targetFrame":2,"fromFrame":0,"toFrame":2},{"index":1,"text":"接入层交换机尤其需要，因为这里是攻击的常见入口。","audio":"assets/audio_synced/n008_s01.mp3","targetFrame":4,"fromFrame":3,"toFrame":4},{"index":2,"text":"端口收到非法BPDU立即关闭，阻断攻击行为。","audio":"assets/audio_synced/n008_s02.mp3","targetFrame":7,"fromFrame":5,"toFrame":7}]},{"page":9,"title":"核心根桥","frames":17,"last":"assets/frames/s009_f16.png","sentences":[{"index":0,"text":"确保网络核心地位不被颠覆，让根桥不再易主。","audio":"assets/audio_synced/n009_s00.mp3","targetFrame":7,"fromFrame":0,"toFrame":7},{"index":1,"text":"短时间收到大量异常BPDU时触发告警，关闭可疑端口或重选根桥。","audio":"assets/audio_synced/n009_s01.mp3","targetFrame":15,"fromFrame":8,"toFrame":15}]},{"page":10,"title":"物理地址地址绑定","frames":7,"last":"assets/frames/s010_f06.png","sentences":[{"index":0,"text":"端口安全限制每端口接入设备数，防止伪造设备接入欺骗。","audio":"assets/audio_synced/n010_s00.mp3","targetFrame":2,"fromFrame":0,"toFrame":2},{"index":1,"text":"监控端口MAC，仅绑定合法设备；发现非法接入立即阻断访问。","audio":"assets/audio_synced/n010_s01.mp3","targetFrame":5,"fromFrame":3,"toFrame":5}]},{"page":11,"title":"多个小型STP域","frames":22,"last":"assets/frames/s011_f21.png","sentences":[{"index":0,"text":"网桥协议数据单元、物理地址表等资源在小范围震荡。","audio":"assets/audio_synced/n011_s00.mp3","targetFrame":6,"fromFrame":0,"toFrame":6},{"index":1,"text":"通过架构设计，将STP域拆分为多个小域，实现“小域高稳”。","audio":"assets/audio_synced/n011_s01.mp3","targetFrame":13,"fromFrame":7,"toFrame":13},{"index":2,"text":"网络分层与虚拟局域网隔离：缩小攻击面。","audio":"assets/audio_synced/n011_s02.mp3","targetFrame":20,"fromFrame":14,"toFrame":20}]},{"page":12,"title":"网络管理员积极监控","frames":12,"last":"assets/frames/s012_f11.png","sentences":[{"index":0,"text":"技术防御是基石，持续监测是保障，及时发现配置异常。","audio":"assets/audio_synced/n012_s00.mp3","targetFrame":5,"fromFrame":0,"toFrame":5},{"index":1,"text":"监控网桥数据单元的接收与发送情况。","audio":"assets/audio_synced/n012_s01.mp3","targetFrame":10,"fromFrame":6,"toFrame":10}]},{"page":13,"title":"智能模式识别","frames":13,"last":"assets/frames/s013_f12.png","sentences":[{"index":0,"text":"实时分析BPDU频率、优先级与拓扑抖动，识别异常模式。","audio":"assets/audio_synced/n013_s00.mp3","targetFrame":3,"fromFrame":0,"toFrame":3},{"index":1,"text":"通过行为评分动态决策，自动下发策略阻断异常端口，无需人工干预。","audio":"assets/audio_synced/n013_s01.mp3","targetFrame":7,"fromFrame":4,"toFrame":7},{"index":2,"text":"防御从手工配置走向智能闭环：机器学习实现零信任+自愈。","audio":"assets/audio_synced/n013_s02.mp3","targetFrame":11,"fromFrame":8,"toFrame":11}]},{"page":14,"title":"核心配置","frames":24,"last":"assets/frames/s014_f23.png","sentences":[{"index":0,"text":"网桥协议数据单元保护、根桥保护、端口安全。","audio":"assets/audio_synced/n014_s00.mp3","targetFrame":7,"fromFrame":0,"toFrame":7},{"index":1,"text":"伪造网桥协议数据单元 → 篡位 → 劫持流量。","audio":"assets/audio_synced/n014_s01.mp3","targetFrame":14,"fromFrame":8,"toFrame":14},{"index":2,"text":"网桥协议数据单元、根桥保护 + 架构级隔离 (虚拟局域网)。","audio":"assets/audio_synced/n014_s02.mp3","targetFrame":22,"fromFrame":15,"toFrame":22}]},{"page":15,"title":"05行动清单  ««","frames":14,"last":"assets/frames/s015_f13.png","sentences":[{"index":0,"text":"STP是网络稳定之基，防御欺骗是安全之要；望持续关注安全，精进防护能力。","audio":"assets/audio_synced/n015_s00.mp3","targetFrame":13,"fromFrame":0,"toFrame":13}]},{"page":16,"title":"敬请批评指正","frames":2,"last":"assets/frames/s016_f01.png","sentences":[{"index":0,"text":"本部分围绕生成树欺骗攻击与防御策略的技术实现展开，相关概念与配置方法需要结合网络协议的工作机制来理解。","audio":"assets/audio_synced/n016_s00.mp3","targetFrame":1,"fromFrame":0,"toFrame":1}]}];
+const ASSETS={}; function A(path){return path}
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function staticSrc(p){return A(PAGES[p-1].last)}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+
+// preload every frame of the current page into memory so switching is instant
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=0;f<nf;f++){
+    const im=new Image();
+    im.src=frameSrc(cur,f);
+    frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(0,Math.min(nf-1,f));
+  if(f===lastShown) return;           // skip redundant DOM writes
+  lastShown=f;
+  if(frameImgs[f] && frameImgs[f].complete){
+    img.src=frameImgs[f].src;          // from memory cache -> no decode lag
+  }else{
+    img.src=frameSrc(cur,f);
+  }
+  img.alt=`第${cur}页 动画第${f+1}/${nf}帧`;
+}
+
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const eff=(cur===1)?Math.max(s.targetFrame,page().frames-1):((s.toFrame!==undefined)?s.toFrame:s.targetFrame);
+  $('info').innerHTML=`<span class="pulse"></span>第 ${sentIdx+1}/${ss.length} 句 · 画面帧 ${eff+1}/${page().frames}`;
+}
+
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } }
+
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  const prevTarget = sentIdx===0 ? 0 : ss[sentIdx-1].targetFrame;
+  const target = (cur===1)?Math.max(s.targetFrame,page().frames-1):s.targetFrame;
+  // Slide 2: each sentence owns a frame range so the original step-by-step
+  // PPT animation unfolds exactly when that goal is being spoken.
+  const ranged = (s.fromFrame!==undefined && s.toFrame!==undefined);
+  const from = ranged ? s.fromFrame : target;
+  const to   = ranged ? s.toFrame   : target;
+  const frameFor = r => (from===to) ? to : Math.round(from+(to-from)*Math.min(1,r/0.08));
+  advancing=true;
+  cancelLoop();
+  showFrame(from);
+  updateInfo(); markCues();
+  segStart=performance.now();
+
+  const useClock = started && voiceOn;
+  if(!useClock){
+    const dur=Math.max(900,(to-from)*300+700);
+    segDur=dur;
+    function tick(t){
+      if(!advancing) return;
+      const r=Math.min(1,(t-segStart)/dur);
+      showFrame(frameFor(r));
+      $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+      if(r<1) rafId=requestAnimationFrame(tick);
+      else { advancing=false; showFrame(to); sentIdx++; playSentence(); }
+    }
+    rafId=requestAnimationFrame(tick);
+    return;
+  }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(to);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  function loop(){
+    if(!advancing) return;
+    let r=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+    }
+    showFrame(frameFor(r));
+    $('bar').style.width=((sentIdx+r)/ss.length*100)+'%';
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+
+function stopAll(){
+  advancing=false; cancelLoop(); audio.pause();
+}
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function startExperience(){
+  hideGate();
+  // unlock audio with a silent play inside this user gesture
+  try{
+    audio.src=A(sents()[0].audio); audio.currentTime=0;
+    const p=audio.play();
+    if(p&&p.then) p.catch(()=>{});
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    $('bar').style.width='0%';
+  }
+  preloadFrames();
+  if(!started){ showFrame(0); return; }  // wait for the click-to-start gate
+  if(!paused) playSentence();
+}
+
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    pauseAt = pauseAt || 0;
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+$('progress').addEventListener('click',e=>{
+  const r=e.currentTarget.getBoundingClientRect();
+  const frac=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  const ss=sents();
+  const i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  if(!started) startExperience();
+  stopAll(); paused=false; $('playPause').textContent='❚❚';
+  sentIdx=i; playSentence();
+});
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+renderPage(true);
+
+
+
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+<script>
+/* ===== TECH POLISH JS v1 START ===== */
+(function(){
+  // 在舞台中插入光环元素（翻页时脉冲）
+  var stage=document.getElementById('stage');
+  if(stage && !document.querySelector('.fx-halo')){
+    var halo=document.createElement('div'); halo.className='fx-halo'; stage.appendChild(halo);
+  }
+  function pulse(){
+    var h=document.querySelector('.fx-halo');
+    if(!h) return;
+    h.classList.remove('run'); void h.offsetWidth; h.classList.add('run');
+  }
+  // 只在真正翻页时触发：监听页码 #cur 的文本变化，避免逐帧播放误触发
+  var curEl=document.getElementById('cur');
+  if(curEl){
+    var lastPage=curEl.textContent;
+    var pageMo=new MutationObserver(function(){
+      var v=curEl.textContent;
+      if(v!==lastPage){ lastPage=v; pulse(); }
+    });
+    pageMo.observe(curEl,{childList:true,characterData:true,subtree:true});
+  }
+  // 首次点击“开始讲解”时触发一次入场
+  var gate=document.getElementById('startGate');
+  if(gate){
+    var gateMo=new MutationObserver(function(){
+      if(gate.classList.contains('hide')) pulse();
+    });
+    gateMo.observe(gate,{attributes:true,attributeFilter:['class']});
+  }
+})();
+/* ===== TECH POLISH JS v1 END ===== */
+</script>
+</body>
+</html>
