@@ -350,7 +350,7 @@ function ellipseOpenStart(r){
   var center=r.openSide===-1?-Math.PI/2:Math.PI/2;/* -Z 或 +Z */
   return [center+open,center+2*Math.PI-open];
 }
-/* 沿椭圆弧长生成展板位置：间隙等分（13展板+14段间隙含两端开口留白全等宽），左右镜像对称 */
+/* 沿椭圆弧长等距生成展板位置：顶部留出通往长廊的开口，左右镜像对称 */
 function ellipseArcStations(n){
   var d=Math.asin(ELL.openHalf/ELL.rx)+.05;
   var a0=Math.PI/2+d,a1=Math.PI/2+2*Math.PI-d,N=900;
@@ -361,10 +361,8 @@ function ellipseArcStations(n){
     if(i>0){var p=pts[i-1],q=pts[i];cum.push(cum[i-1]+Math.sqrt((q.x-p.x)*(q.x-p.x)+(q.z-p.z)*(q.z-p.z)));}
   }
   var total=cum[N],out=[];
-  /* 板宽6.56m；间隙=(总弧长-13*板宽)/14，两端留白与板间间隙完全相等 */
-  var BW=6.56,gap=(total-n*BW)/(n+1);
   for(var k=0;k<n;k++){
-    var target=gap+BW/2+k*(BW+gap),idx=1;
+    var target=total*(k+.5)/n,idx=1;
     while(idx<N&&cum[idx]<target)idx++;
     var seg=Math.max(cum[idx]-cum[idx-1],1e-6),t=(target-cum[idx-1])/seg;
     var p0=pts[idx-1],p1=pts[idx],x=p0.x+(p1.x-p0.x)*t,z=p0.z+(p1.z-p0.z)*t;
@@ -374,10 +372,10 @@ function ellipseArcStations(n){
   }
   return out;
 }
-/* 17 个展项位置：序厅不放展览图；长廊 4 项两面墙等间隙(z=13.71/21.49)、椭圆厅 13 项间隙等分 */
+/* 17 个展项位置：序厅不放展览图；长廊 4 项 + 椭圆厅 13 项贴墙等距布置 */
 var STATIONS=[
- {x:-6.5,z:21.49,ry: Math.PI/2}, {x: 6.5,z:21.49,ry:-Math.PI/2},
- {x:-6.5,z:13.71,ry: Math.PI/2}, {x: 6.5,z:13.71,ry:-Math.PI/2}
+ {x:-6.5,z:22,  ry: Math.PI/2}, {x: 6.5,z:22,  ry:-Math.PI/2},
+ {x:-6.5,z:13.2,ry: Math.PI/2}, {x: 6.5,z:13.2,ry:-Math.PI/2}
 ].concat(ellipseArcStations(13));
 var PATH=[
  {x:0,z:29.6},{x:0,z:26},{x:0,z:18},{x:0,z:9.2},
@@ -387,8 +385,6 @@ var PATH=[
 ];
 var visited={};
 try{visited=JSON.parse(localStorage.getItem("hall_visited_real")||"{}")||{};}catch(e){visited={};}
-/* 下一站顺序计数：从实验01开始，按参观进度依次往后 +1（不受历史访问记录干扰） */
-var nextSeq=1;
 
 /* ======================= 纹理 ======================= */
 var TEXDATA={"coast": "assets/index/img/tex_coast.jpg", "wood": "assets/index/img/tex_wood.png", "red": "assets/index/img/tex_red.png", "ceil": "assets/index/img/tex_ceil.png", "wall": "assets/index/img/tex_wall.png", "hex": "assets/index/img/tex_hex.png","pillar": "assets/index/img/tex_pillar.jpg"};;;
@@ -420,10 +416,10 @@ var blueWallTex=(function(){
   var c=document.createElement("canvas");c.width=c.height=256;
   var x=c.getContext("2d");
   var g=x.createLinearGradient(0,0,0,256);
-  g.addColorStop(0,"#6a8cb5");g.addColorStop(.55,"#86a6c6");g.addColorStop(1,"#7397bb");
+  g.addColorStop(0,"#7493c2");g.addColorStop(1,"#6889ba");
   x.fillStyle=g;x.fillRect(0,0,256,256);
-  for(var i=0;i<1200;i++){
-    x.fillStyle="rgba(255,255,255,"+(Math.random()*.012).toFixed(3)+")";
+  for(var i=0;i<3500;i++){
+    x.fillStyle="rgba(255,255,255,"+(Math.random()*.025).toFixed(3)+")";
     x.fillRect(Math.random()*256,Math.random()*256,1,1);
   }
   var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
@@ -431,85 +427,6 @@ var blueWallTex=(function(){
 })();
 
 /* 墙面展示画：大尺寸圆角蓝色科技展板 + 多图排版（参考装修效果图） */
-/* 墙面顶部蓝色线条：纯水平发光横带 + 均匀亮段，无斜纹 */
-var decoBandTex=(function(){
-  var c=document.createElement("canvas");c.width=256;c.height=64;
-  var x=c.getContext("2d");x.clearRect(0,0,256,64);
-  var g=x.createLinearGradient(0,30,0,54);
-  g.addColorStop(0,"rgba(53,214,255,0)");
-  g.addColorStop(.45,"rgba(53,214,255,.35)");
-  g.addColorStop(.6,"rgba(140,240,255,.9)");
-  g.addColorStop(1,"rgba(53,214,255,0)");
-  x.fillStyle=g;x.fillRect(0,30,256,24);
-  var core=x.createLinearGradient(0,40,0,46);
-  core.addColorStop(0,"rgba(190,250,255,0)");
-  core.addColorStop(.5,"rgba(220,252,255,.9)");
-  core.addColorStop(1,"rgba(190,250,255,0)");
-  x.fillStyle=core;x.fillRect(0,40,256,6);
-  for(var k=0;k<8;k++){
-    var sx=k*32+9;
-    var sg=x.createLinearGradient(sx,0,sx+14,0);
-    sg.addColorStop(0,"rgba(150,245,255,0)");
-    sg.addColorStop(.5,"rgba(215,252,255,.95)");
-    sg.addColorStop(1,"rgba(150,245,255,0)");
-    x.fillStyle=sg;x.fillRect(sx,33,14,18);
-  }
-  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
-  t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;return t;
-})();
-var decoBandMat=new THREE.MeshBasicMaterial({map:decoBandTex,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
-/* 墙面上部 / 下部蓝色线条：风格B「数据律动」——双平行细线 + 数据刻度 + 圆点节点，墙面与两柱统一 */
-var wallLineTex=(function(){
-  var c=document.createElement("canvas");c.width=512;c.height=48;
-  var x=c.getContext("2d");x.clearRect(0,0,512,48);
-  /* 主发光带：两端渐隐，避免接缝生硬 */
-  var g=x.createLinearGradient(0,0,512,0);
-  g.addColorStop(0,"rgba(47,147,214,0)");
-  g.addColorStop(.08,"rgba(47,147,214,.85)");
-  g.addColorStop(.92,"rgba(47,147,214,.85)");
-  g.addColorStop(1,"rgba(47,147,214,0)");
-  x.fillStyle=g;x.fillRect(0,21,512,6);
-  /* 上下两条细平行线，形成层次 */
-  var g2=x.createLinearGradient(0,0,512,0);
-  g2.addColorStop(0,"rgba(90,200,255,0)");
-  g2.addColorStop(.12,"rgba(90,200,255,.5)");
-  g2.addColorStop(.88,"rgba(90,200,255,.5)");
-  g2.addColorStop(1,"rgba(90,200,255,0)");
-  x.fillStyle=g2;x.fillRect(0,14,512,2);x.fillRect(0,32,512,2);
-  /* 数据刻度：每 32px 一根短竖线，横平竖直无斜纹 */
-  for(var k=0;k<16;k++){
-    x.fillStyle="rgba(120,225,255,.45)";x.fillRect(k*32+2,24,2,10);
-  }
-  /* 节点组：每 128px 一组（竖条 + 亮圆点 + 外环 + 两侧小方块） */
-  for(var m=0;m<4;m++){
-    var nx=32+m*128;
-    x.fillStyle="rgba(120,225,255,.9)";x.fillRect(nx-3,12,6,24);
-    x.fillStyle="rgba(190,248,255,.98)";x.beginPath();x.arc(nx,24,5,0,Math.PI*2);x.fill();
-    x.strokeStyle="rgba(150,235,255,.85)";x.lineWidth=2;x.beginPath();x.arc(nx,24,9,0,Math.PI*2);x.stroke();
-    x.fillStyle="rgba(120,225,255,.8)";x.fillRect(nx-30,20,12,8);x.fillRect(nx+18,20,12,8);
-  }
-  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
-  t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;return t;
-})();
-var blueLineMat=new THREE.MeshBasicMaterial({map:wallLineTex,transparent:true,toneMapped:false,side:THREE.DoubleSide,depthWrite:false});
-function addBlueLines(pts,tile,mat){
-  if(pts.length<2)return;
-  /* 屏幕下沿 y=1.02、序厅主屏底 1.0；两条线全部落在 .16(踢脚线顶)~1.0 安全区，绝不遮屏幕 */
-  [.86,.48].forEach(function(yy){
-    var pos=[],uv=[],idx=[],acc=0;
-    for(var i=0;i<pts.length;i++){
-      var p=pts[i];
-      if(i>0)acc+=Math.hypot(p.x-pts[i-1].x,p.z-pts[i-1].z);
-      pos.push(p.x,yy+.06,p.z, p.x,yy-.06,p.z);uv.push(acc/(tile||4),1, acc/(tile||4),0);
-      if(i>0){var b=(i-1)*2;idx.push(b,b+1,b+2, b+1,b+3,b+2);}
-    }
-    var geo=new THREE.BufferGeometry();
-    geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-    geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
-    geo.setIndex(idx);
-    var m=new THREE.Mesh(geo,mat||blueLineMat);m.renderOrder=2;scene.add(m);MIRROR_HIDE.push(m);
-  });
-}
 var screenCanvases=[];
 function roundRectPath(x,px,py,w,h,r){
   x.beginPath();
@@ -1043,22 +960,6 @@ function wallSegments(axis,fixed,from,to,self){
   if(cur<to-.01)segs.push([cur,to]);
   return segs;
 }
-/* 沿墙点序列生成顶部装饰带：UV.x=世界弧长/3m，箭头每 3m 一组 */
-function addDecoBand(pts){
-  if(pts.length<2)return;
-  var pos=[],uv=[],idx=[],acc=0;
-  for(var i=0;i<pts.length;i++){
-    var p=pts[i];
-    if(i>0)acc+=Math.hypot(p.x-pts[i-1].x,p.z-pts[i-1].z);
-    pos.push(p.x,5.95,p.z, p.x,5.67,p.z);uv.push(acc/3,1, acc/3,0);
-    if(i>0){var b=(i-1)*2;idx.push(b,b+1,b+2, b+1,b+3,b+2);}
-  }
-  var geo=new THREE.BufferGeometry();
-  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
-  geo.setIndex(idx);
-  var m=new THREE.Mesh(geo,decoBandMat);m.renderOrder=2;scene.add(m);MIRROR_HIDE.push(m);
-}
 function addWall(axis,fixed,a,b,material){
   /* 长廊墙面蓝色线条已按要求全部删除，仅保留墙体/顶带/底脚 */
   if(b-a<.05)return;
@@ -1074,12 +975,6 @@ function addWall(axis,fixed,a,b,material){
     box(len,.80,.27,M.band,mid,H-.40,fixed,scene,false);
     box(len,.16,.3,M.dark,mid,.08,fixed+(fixed<0?.08:-.08));
   }
-  /* 参考图统一装饰带：沿墙内侧平铺，位置在顶带下方、屏幕上方 */
-  var rc=(function(){for(var i=0;i<ROOMS.length;i++){var r=ROOMS[i];if(r.type==="ellipse")continue;
-    var hit=axis==="x"?(fixed===r.x0||fixed===r.x1):(fixed===r.z0||fixed===r.z1);
-    if(hit)return{x:(r.x0+r.x1)/2,z:(r.z0+r.z1)/2};}return{x:0,z:17.6};})();
-  if(axis==="x"){var fx=fixed+((rc.x-fixed)>0?.14:-.14);addDecoBand([{x:fx,z:a},{x:fx,z:b}]);addBlueLines([{x:fx,z:a},{x:fx,z:b}]);}
-  else{var fz=fixed+((rc.z-fixed)>0?.14:-.14);addDecoBand([{x:a,z:fz},{x:b,z:fz}]);addBlueLines([{x:a,z:fz},{x:b,z:fz}]);}
   WALLS.push({axis:axis,fixed:fixed,a:a,b:b});
 }
   await nextFrame();
@@ -1117,9 +1012,7 @@ ROOMS.forEach(function(r){
     hlines.position.set(r.x0,H-.24,r.z0);hlines.renderOrder=1;scene.add(hlines);CEIL_HEX.push(hlines);
       /* 弧形墙按切线分段，留通往长廊的开口；序厅墙色统一为浅蓝灰纹理，与其他展厅一致 */
       var N=120,oa=ellipseOpenStart(r),a0=oa[0],a1=oa[1];
-      var isFoyer=r.id===0,decoPts=[];
-      function decoIn(pp){var ddx=r.cx-pp.x,ddz=r.cz-pp.z,ddl=Math.hypot(ddx,ddz)||1;
-        return{x:pp.x+ddx/ddl*.14,z:pp.z+ddz/ddl*.14};}
+      var isFoyer=r.id===0;
     for(var i=0;i<N;i++){
       var ta=a0+(a1-a0)*i/N,tb=a0+(a1-a0)*(i+1)/N;
       var p1={x:r.cx+r.rx*Math.cos(ta),z:r.cz+r.rz*Math.sin(ta)};
@@ -1140,13 +1033,13 @@ ROOMS.forEach(function(r){
       }
       var base=new THREE.Mesh(new THREE.BoxGeometry(len+.12,.16,.30),M.dark);
       base.position.set(mx,.08,mz);base.rotation.y=ry;scene.add(base);
-      /* 序厅/椭圆展厅墙面蓝线统一由 addBlueLines 沿弧墙生成 */
-      var dp1=decoIn(p1),dp2=decoIn(p2);
-      if(!decoPts.length)decoPts.push(dp1);
-      decoPts.push(dp2);
+      /* 序厅墙面蓝色线条已按要求全部删除；椭圆展厅保留原通用腰线灯带 */
+      if(!isFoyer){
+        var glow=new THREE.Mesh(new THREE.BoxGeometry(len+.12,.09,.05),M.glowLine);
+        glow.position.set(mx,3.15,mz);glow.rotation.y=ry;scene.add(glow);
+      }
       WALLS.push({type:"seg",x1:p1.x,z1:p1.z,x2:p2.x,z2:p2.z});
     }
-    addDecoBand(decoPts);addBlueLines(decoPts);
     return;
   }
   /* 矩形空间：序厅与长廊 */
@@ -1193,10 +1086,6 @@ ROOMS.forEach(function(r){
     var bs=new THREE.Mesh(new THREE.BoxGeometry(len+.24,.16,.32),M.dark);
     bs.position.set(mx,.08,mz);bs.rotation.y=ry;scene.add(bs);
     /* 长廊南口接墙青色顶灯线已删除 */
-    var nxx=-dz,nzz=dx,nll=Math.hypot(nxx,nzz)||1;
-    if(nxx*(er.cx-mx)+nzz*(er.cz-mz)<0){nxx=-nxx;nzz=-nzz;}
-    var ip1={x:ax+nxx/nll*.14,z:az+nzz/nll*.14},ip2={x:bx+nxx/nll*.14,z:bz+nzz/nll*.14};
-    addDecoBand([ip1,ip2]);addBlueLines([ip1,ip2]);
     WALLS.push({type:"seg",x1:ax,z1:az,x2:bx,z2:bz});
   });
 })();
@@ -1221,7 +1110,7 @@ await nextFrame();
     var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
   }
   /* 柱身与展牌底统一使用序厅墙面同款材质 M.grey（浅蓝灰墙纹），不再使用蓝冰贴图 */
-  function sloganPillar(px,pz,text,lineMat){
+  function sloganPillar(px,pz,text){
     var W=1.9,D=1.7,HH=H;/* 加宽加深接墙；柱高与墙体 H 保持一致 */
     var g=new THREE.Group();g.position.set(px,0,pz);scene.add(g);
     /* 柱身主体：与序厅墙面一致的浅蓝灰墙纹（贴图已删除） */
@@ -1240,20 +1129,9 @@ await nextFrame();
       var sg=new THREE.Mesh(new THREE.PlaneGeometry(pw,sgH),smat);
       sg.position.set(0,sgY,z+sz*.05);sg.rotation.y=ry;sg.renderOrder=2;g.add(sg);
     });
-    /* 柱身四面线条：顶部青色装饰带（与墙面同款）+ 中下部节奏蓝线 */
-    var eW=W/2+.02,eD=D/2+.02;
-    addDecoBand([{x:px-eW,z:pz-eD},{x:px+eW,z:pz-eD}]);
-    addDecoBand([{x:px-eW,z:pz+eD},{x:px+eW,z:pz+eD}]);
-    addDecoBand([{x:px-eW,z:pz-eD},{x:px-eW,z:pz+eD}]);
-    addDecoBand([{x:px+eW,z:pz-eD},{x:px+eW,z:pz+eD}]);
-    addBlueLines([{x:px-eW,z:pz-eD},{x:px+eW,z:pz-eD}],W,lineMat);
-    addBlueLines([{x:px-eW,z:pz+eD},{x:px+eW,z:pz+eD}],W,lineMat);
-    addBlueLines([{x:px-eW,z:pz-eD},{x:px-eW,z:pz+eD}],D,lineMat);
-    addBlueLines([{x:px+eW,z:pz-eD},{x:px+eW,z:pz+eD}],D,lineMat);
   }
-  /* 两柱墙线统一为风格B「数据律动」(墙面同款) */
-  sloganPillar(-7.4,25.35,"共筑网络安全防线",blueLineMat);
-  sloganPillar(7.4,25.35,"同圆网络强国梦想",blueLineMat);
+  sloganPillar(-7.4,25.35,"共筑网络安全防线");
+  sloganPillar(7.4,25.35,"同圆网络强国梦想");
 })();
 /* 隔断：深红展墙 + 金色压条 */
 PARTS.forEach(function(p){
@@ -1552,10 +1430,10 @@ for(var pi=0;pi<PATH.length-1;pi++){
     var mesh=new THREE.Mesh(gg,material);scene.add(mesh);return mesh;
   }
   /* 高度与东弧墙实验目录副屏一致：显示面 y 1.00~5.46；bow=.95 使中心后凹贴合椭圆墙 */
-  var mainScr=curvedNorth(6.93,1.00,5.46,40.203,.95,new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false}),80);
+  var mainScr=curvedNorth(6.3,1.00,5.46,40.42,.95,new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false}),80);
   mainScr.renderOrder=3;
-  curvedNorth(7.04,5.49,5.55,40.175,.95,M.white,80);
-  curvedNorth(7.04,1.035,1.085,40.175,.95,M.glowLine,80);
+  curvedNorth(6.4,5.49,5.55,40.40,.95,M.white,80);
+  curvedNorth(6.4,1.035,1.085,40.40,.95,M.glowLine,80);
 })();
 /* ---------- 序厅：东弧墙 · 实验目录大屏（17项实验动态轮播 + 贴合椭圆墙微曲屏 · 三列一体） ---------- */
   await nextFrame();
@@ -1639,9 +1517,9 @@ for(var pi=0;pi<PATH.length-1;pi++){
     var mesh=new THREE.Mesh(gg,material);scene.add(mesh);MIRROR_HIDE.push(mesh);return mesh;
   }
   var fm=new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false});
-  /* 副屏宽度扩大 10%：与北主屏、两端开口东西对称，留白段随屏宽相应缩小 */
-  curvedScreen(26.433,39.347,.92,5.52,.34,M.screenFrame,120); /* 深色边框衬底（浮于墙线之前） */
-  var scr=curvedScreen(26.565,39.215,1.00,5.46,.30,fm,120);   /* 微曲显示面（贴合墙面、位于墙线前） */
+  /* 副屏整体北移 2.5m：远离入口标语柱、靠近北侧主屏，与主屏分布更均匀（中心 z 31.6→34.1，高度不变） */
+  curvedScreen(28.46,39.74,.92,5.52,.34,M.screenFrame,120); /* 深色边框衬底（浮于墙线之前） */
+  var scr=curvedScreen(28.58,39.62,1.00,5.46,.30,fm,120);   /* 微曲显示面（贴合墙面、位于墙线前） */
   scr.renderOrder=5;
 })();
 /* 序厅画面右侧弧墙：深蓝 UI 大屏（替换原导览板） */
@@ -1760,10 +1638,10 @@ for(var pi=0;pi<PATH.length-1;pi++){
     var mesh=new THREE.Mesh(gg,material);scene.add(mesh);MIRROR_HIDE.push(mesh);return mesh;
   }
   var fm=new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,toneMapped:false});
-  /* 与东侧副屏同步拓宽 10%：东西对称 */
-  curvedWest(26.433,39.347,.92,5.52,.34,M.screenFrame,120);
+  /* 与东侧副屏同步北移 2.5m：远离入口标语柱、靠近北侧主屏 */
+  curvedWest(28.46,39.74,.92,5.52,.34,M.screenFrame,120);
   /* 西墙为镜像曲面：inset 越大越靠近观察者，显示面须大于边框 inset 才能浮在衬底之前 */
-  var scr=curvedWest(26.565,39.215,1.00,5.46,.46,fm,120);
+  var scr=curvedWest(28.58,39.62,1.00,5.46,.46,fm,120);
   scr.renderOrder=5;
 })();
 /* 序厅画面右侧：三段白色弧形控制台 + 嵌入式斜面小屏 */
@@ -2009,7 +1887,11 @@ function windowAt(x,z,ry){
   box(.1,.08,2.0,M.white,.12,1.35,0,g);box(.1,.08,2.0,M.white,.12,-1.35,0,g);
   box(.1,.06,2.0,M.white,.12,0,0,g);
 }
-/* 实验画展之间的白色分隔物已按要求全部删除：走廊右墙空窗位 + 椭圆厅两处条窗 */
+/* 长廊加宽后只剩一处空窗位，避开两侧展板 */
+windowAt(6.42,17.6,-Math.PI/2);
+/* 椭圆厅条窗嵌在弧形墙的展板间隙中 */
+windowAt(23.91,-0.73,-2.165);
+windowAt(17.21,5.06,-2.641);
 
 /* ---------- 17 个展项 ---------- */
 var pickables=[],screenMeshes=[],stations=[];
@@ -2599,8 +2481,6 @@ function openExp(i){
   };
   mframe.src=url;
   visited[e.n]=true;
-  /* 顺序引导：打开当前站(第 nextSeq 个)后，下一站自动往后计数一位 */
-  if(i===nextSeq-1 && nextSeq<=EXPS.length)nextSeq++;/* 含最后一项：17 参观完推进到 18 = 全部完成 */
   try{localStorage.setItem("hall_visited_real",JSON.stringify(visited));}catch(err){}
   renderList();
 }
@@ -2907,8 +2787,8 @@ function updateGuide(){
   var z="展厅";
   for(var i=0;i<ROOMS.length;i++)if(inRoom(camera.position.x,camera.position.z,ROOMS[i]))z=ROOMS[i].name;
   document.getElementById("zoneName").textContent=z;
-  /* 下一站：从实验01开始依次顺序往后计数，提示游客 */
-  var next=nextSeq<=EXPS.length?EXPS[nextSeq-1]:null;
+  var next=null;
+  for(var k=0;k<EXPS.length;k++)if(!visited[EXPS[k].n]){next=EXPS[k];break;}
   document.getElementById("nextExp").innerHTML=next
     ? "下一站：<b>实验 "+("0"+next.n).slice(-2)+"</b> · "+next.t
     : "<b>17 项实验全部完成</b> · 可自由回看";
