@@ -7,8 +7,8 @@
 <title>网络拓扑仿真模拟器 - Network Topology Simulator</title>
 <style>
   :root{
-    --bg:#f4f6fa; --panel:#ffffff; --panel-2:#f8fafc; --line:#e2e8f0; --line-strong:#cbd5e1;
-    --text:#1e293b; --text-2:#475569; --muted:#94a3b8;
+    --bg:#dbe8f7; --panel:linear-gradient(158deg,#dceaff 0%,#c3d9f5 45%,#a9c8ee 100%); --panel-2:linear-gradient(158deg,#d3e4fa 0%,#bcd4f2 100%); --surface:linear-gradient(160deg,#ffffff 0%,#f0f7ff 55%,#e2f0ff 100%); --line:#a9c6e8; --line-strong:#8fb4dd;
+    --text:#12233d; --text-2:#334b6b; --muted:#5b7696;
     --accent:#2563eb; --accent-soft:#dbeafe;
     --warn:#f59e0b; --error:#ef4444; --ok:#10b981;
     --router:#ff6b5b; --switch:#14b8a6; --firewall:#f0893a; --pc:#4d8bd6; --server:#8b6fd6; --cloud:#94a3b8;
@@ -20,14 +20,15 @@
   html,body{height:100%}
   body{font-family:var(--font);color:var(--text);background:var(--bg);font-size:14px;overflow:hidden;display:flex;flex-direction:column}
 
-  header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:14px;flex:0 0 auto;box-shadow:var(--shadow);z-index:20}
+  header{position:relative;background:linear-gradient(120deg,#d6e6fb 0%,#bcd5f5 45%,#e4d8f7 100%);border-bottom:1px solid #9dbfe6;padding:10px 16px;display:flex;align-items:center;gap:14px;flex:0 0 auto;box-shadow:0 2px 14px rgba(37,99,235,.14),0 1px 3px rgba(15,23,42,.06);z-index:20}
+  header::before{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,#2563eb,#38bdf8,#14b8a6,#a855f7);opacity:.85;pointer-events:none}
   .brand{display:flex;align-items:center;gap:10px}
   .brand-logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#14b8a6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:17px}
   .brand h1{font-size:18px;font-weight:700;letter-spacing:.2px}
   .brand .sub{font-size:11px;color:var(--muted);margin-top:1px}
   .brand .copyright{font-size:13px;font-weight:600;color:#b45309;margin-top:3px;letter-spacing:.3px}
   .toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
-  button{font-family:var(--font);font-size:13px;cursor:pointer;border:1px solid var(--line-strong);background:#fff;color:var(--text);border-radius:7px;padding:7px 12px;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+  button{font-family:var(--font);font-size:13px;cursor:pointer;border:1px solid var(--line-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:7px 12px;transition:.15s;display:inline-flex;align-items:center;gap:6px}
   button:hover{background:var(--panel-2);border-color:var(--accent)}
   button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
   button.primary:hover{background:#1d4ed8}
@@ -51,7 +52,7 @@
   .palette-item .meta b{display:block;font-size:13px}
   .palette-item .meta small{color:var(--muted);font-size:10px}
   .link-types{display:flex;flex-direction:column;gap:6px}
-  .link-type-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;transition:.15s;user-select:none}
+  .link-type-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;font-size:12px;transition:.15s;user-select:none}
   .link-type-item:hover{border-color:var(--accent)}
   .link-type-item.active{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px rgba(37,99,235,.12)}
   .link-type-item .sample{width:28px;height:0;flex:0 0 28px;border-top-width:3px;border-top-style:solid}
@@ -99,12 +100,41 @@
   .device-icon svg{width:38px;height:30px}
   .device-name{font-size:11.5px;font-weight:700;color:#17324f;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
   .device-type{font-size:9px;color:#6f8daf;margin-top:-2px}
-  .ports{display:flex;justify-content:center;gap:5px;margin-top:3px;height:14px}
-  .port{width:13px;height:11px;border-radius:3px;background:#cbd5e1;border:1px solid #94a3b8;cursor:crosshair;transition:.12s;position:relative}
+  .ports{position:absolute;inset:0;pointer-events:none;height:auto}
+  .port{position:absolute;transform:translate(-50%,-50%);width:13px;height:11px;border-radius:3px;background:#cbd5e1;border:1px solid #94a3b8;cursor:crosshair;transition:.12s;pointer-events:auto}
   .port:hover{background:var(--accent);border-color:var(--accent);transform:scale(1.15)}
   .port.linked{background:#334155;border-color:#1e293b}
   .port.link-start{background:var(--sel);border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.4)}
   .port.has-ip::after{content:"";position:absolute;top:-3px;right:-3px;width:5px;height:5px;border-radius:50%;background:var(--ok)}
+
+  /* ===== 设备类型差异化外观 ===== */
+  /* 机身顶部状态色带 + 底部投影随设备类型变化 */
+  .device-body::after{content:"";position:absolute;left:14%;right:14%;top:0;height:3px;border-radius:0 0 3px 3px;opacity:.9}
+  /* 路由器：暖橙红机身 + 天线，两侧圆润 */
+  .device[data-kind="router"] .device-body{background:linear-gradient(160deg,#fff 0%,#fff1ec 58%,#ffd9cf 100%);border-color:rgba(255,107,91,.6);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 -2px 0 rgba(220,110,90,.25) inset,0 8px 20px rgba(0,8,24,.42),0 0 20px rgba(255,107,91,.28)}
+  .device[data-kind="router"] .device-body::after{background:linear-gradient(90deg,#ff6b5b,#ffb199)}
+  .device[data-kind="router"] .device-name{color:#8a2b20}
+  /* 交换机：青绿机架式，扁平宽体，端口成排 */
+  .device[data-kind="switch"] .device-body{background:linear-gradient(160deg,#f2fffd 0%,#d6f7f1 58%,#a9e9df 100%);border-color:rgba(20,184,166,.65);border-radius:8px;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 -2px 0 rgba(20,150,140,.25) inset,0 8px 20px rgba(0,8,24,.42),0 0 20px rgba(20,184,166,.3)}
+  .device[data-kind="switch"] .device-body::after{background:repeating-linear-gradient(90deg,#14b8a6 0 6px,#0d9488 6px 12px)}
+  .device[data-kind="switch"] .device-name{color:#0b5f57}
+  .device[data-kind="switch"] .port{background:#5eead4;border-color:#0f766e}
+  /* 防火墙：橙色盾牌质感，硬朗边框 */
+  .device[data-kind="firewall"] .device-body{background:linear-gradient(160deg,#fffaf0 0%,#ffedd5 58%,#fcd5a3 100%);border-color:rgba(240,137,58,.7);border-radius:12px 12px 14px 14px;box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -2px 0 rgba(200,110,40,.28) inset,0 8px 20px rgba(0,8,24,.42),0 0 20px rgba(240,137,58,.3)}
+  .device[data-kind="firewall"] .device-body::after{background:linear-gradient(90deg,#f0893a,#ffc078);left:8%;right:8%}
+  .device[data-kind="firewall"] .device-name{color:#8a4a12}
+  /* PC：蓝色显示器质感 */
+  .device[data-kind="pc"] .device-body{background:linear-gradient(160deg,#f6fbff 0%,#dcecff 58%,#bcd8f7 100%);border-color:rgba(77,139,214,.65);box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -2px 0 rgba(60,110,190,.25) inset,0 8px 20px rgba(0,8,24,.42),0 0 18px rgba(77,139,214,.28)}
+  .device[data-kind="pc"] .device-body::after{background:linear-gradient(90deg,#4d8bd6,#93c5fd)}
+  .device[data-kind="pc"] .device-name{color:#1e4e8c}
+  /* 服务器：紫色机架式，方正分层 */
+  .device[data-kind="server"] .device-body{background:linear-gradient(160deg,#faf8ff 0%,#eae3ff 58%,#d3c4f5 100%);border-color:rgba(139,111,214,.7);border-radius:8px;box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -2px 0 rgba(110,80,190,.28) inset,0 8px 20px rgba(0,8,24,.42),0 0 20px rgba(139,111,214,.3)}
+  .device[data-kind="server"] .device-body::after{background:repeating-linear-gradient(90deg,#8b6fd6 0 4px,#b9a5ec 4px 8px)}
+  .device[data-kind="server"] .device-name{color:#4c3585}
+  /* 云 / 外网：灰蓝柔和圆润 */
+  .device[data-kind="cloud"] .device-body{background:linear-gradient(160deg,#fbfdff 0%,#eef2f7 58%,#dbe2ea 100%);border-color:rgba(148,163,184,.7);border-radius:16px;box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -2px 0 rgba(120,135,150,.25) inset,0 8px 20px rgba(0,8,24,.42),0 0 16px rgba(148,163,184,.25)}
+  .device[data-kind="cloud"] .device-body::after{background:linear-gradient(90deg,#94a3b8,#cbd5e1)}
+  .device[data-kind="cloud"] .device-name{color:#475569}
 
   .status-marker{animation:errPulse 1.1s ease-in-out infinite;transform-box:fill-box;transform-origin:center;pointer-events:none}
   @keyframes errPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.2)}}
@@ -145,7 +175,7 @@
 
   .field{margin-bottom:12px}
   .field label{display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:5px}
-  .field input,.field select{width:100%;padding:8px 10px;border:1px solid var(--line-strong);border-radius:7px;font-size:13px;font-family:var(--font);color:var(--text);background:#fff}
+  .field input,.field select{width:100%;padding:8px 10px;border:1px solid var(--line-strong);border-radius:7px;font-size:13px;font-family:var(--font);color:var(--text);background:var(--surface)}
   .field input:focus,.field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .dev-head{display:flex;align-items:center;gap:10px;padding:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;margin-bottom:14px}
   .dev-head .ic{width:40px;height:40px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;flex:0 0 40px}
@@ -153,7 +183,7 @@
   .dev-head b{font-size:14px}
   .dev-head small{color:var(--muted);font-size:11px}
   .section-label{font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 8px;display:flex;align-items:center;gap:6px}
-  .itf-card{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;background:#fff}
+  .itf-card{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;background:var(--surface)}
   .itf-card .itf-title{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:7px;display:flex;justify-content:space-between;align-items:center}
   .itf-card .itf-title .tag{font-size:9px;font-weight:600;color:var(--muted);background:var(--panel-2);padding:2px 6px;border-radius:10px}
   .itf-row{display:flex;gap:6px}
@@ -206,7 +236,7 @@
   .toast-btn{color:#93c5fd;cursor:pointer;margin-left:8px;text-decoration:underline}
 
   .modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:200;display:none;align-items:center;justify-content:center}
-  .modal{width:450px;max-width:94vw;max-height:86vh;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden;animation:modalIn .2s ease-out}
+  .modal{width:450px;max-width:94vw;max-height:86vh;background:linear-gradient(158deg,#f9fcff,#e4f0ff);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden;animation:modalIn .2s ease-out}
   @keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
   .modal-header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
   .modal-header h2{font-size:16px}
@@ -358,12 +388,13 @@
 
 /* ---------- 教学语义化配置 ---------- */
 const DEVICE_TYPES = {
-  router:   {label:'路由器',   en:'Router',   color:'#ff6b5b', ports:3, names:['GE0/0/0','GE0/0/1','GE0/0/2'], l3:true},
-  switch:   {label:'交换机',   en:'Switch',   color:'#14b8a6', ports:4, names:['GE0/0/1','GE0/0/2','GE0/0/3','GE0/0/4'], l3:false},
-  firewall: {label:'防火墙',   en:'Firewall', color:'#f0893a', ports:3, names:['GE0/0/0','GE0/0/1','GE0/0/2'], l3:true},
-  pc:       {label:'PC 主机',  en:'PC',       color:'#4d8bd6', ports:1, names:['Eth0/0/1'], l3:false, host:true},
-  server:   {label:'服务器',   en:'Server',   color:'#8b6fd6', ports:1, names:['Eth0/0/1'], l3:false, host:true},
-  cloud:    {label:'云 / 外网', en:'Cloud',    color:'#94a3b8', ports:1, names:['Cloud1'], l3:false}
+  /* portCols/portW/portH/portGapX/portGapY 为端口布局参数；未指定则用默认值 */
+  router:   {label:'路由器',   en:'Router',   color:'#ff6b5b', ports:3,  names:['GE0/0/0','GE0/0/1','GE0/0/2'], l3:true,    shape:'router'},
+  switch:   {label:'交换机',   en:'Switch',   color:'#14b8a6', ports:24, names:Array.from({length:24},(_,i)=>'GE0/0/'+(i+1)), portCols:12, portW:9, portH:7, portGapX:8, portGapY:12, portRowY:64, l3:false, shape:'switch'},
+  firewall: {label:'防火墙',   en:'Firewall', color:'#f0893a', ports:3,  names:['GE0/0/0','GE0/0/1','GE0/0/2'], l3:true,    shape:'firewall'},
+  pc:       {label:'PC 主机',  en:'PC',       color:'#4d8bd6', ports:1,  names:['Eth0/0/1'], l3:false, host:true, shape:'pc'},
+  server:   {label:'服务器',   en:'Server',   color:'#8b6fd6', ports:1,  names:['Eth0/0/1'], l3:false, host:true, shape:'server'},
+  cloud:    {label:'云 / 外网', en:'Cloud',    color:'#94a3b8', ports:1,  names:['Cloud1'],    l3:false, shape:'cloud'}
 };
 const LINK_TYPES = {
   copper:   {label:'双绞线',   en:'Copper / UTP', color:'#14b8a6', dash:''},
@@ -420,6 +451,31 @@ const nodeLayer = document.getElementById('nodeLayer');
 const linkLayer = document.getElementById('linkLayer');
 const packetLayer = document.getElementById('packetLayer');
 const DEVICE_W = 104, PORT_ROW_Y = 70, PORT_GAP = 18;
+/* 计算端口布局：返回每个端口相对设备左上角的 {x,y}（端口中心点）。
+   默认单行紧凑排列；交换机端口多，按 portCols 分行。 */
+function portLayout(dev){
+  const t = DEVICE_TYPES[dev.type];
+  const cols = t.portCols || t.ports;                 // 每行端口数
+  const gapX = t.portGapX || PORT_GAP;                // 水平中心间距
+  const gapY = t.portGapY || 0;                       // 行间距
+  const w = t.portW || 13, h = t.portH || 11;         // 端口尺寸
+  const rowY0 = t.portRowY || PORT_ROW_Y;             // 首行端口 Y
+  const rows = Math.ceil(t.ports / cols);
+  const centers = [];
+  for(let row=0; row<rows; row++){
+    const start = row*cols;
+    const inRow = Math.min(cols, t.ports - start);    // 本行端口数
+    const rowW = (inRow-1)*gapX;
+    for(let c=0; c<inRow; c++){
+      centers.push({
+        x: DEVICE_W/2 - rowW/2 + c*gapX,
+        y: rowY0 + row*gapY,
+        w, h
+      });
+    }
+  }
+  return centers;
+}
 
 /* ---------- 工具函数 ---------- */
 const uid = (p) => p + (idSeq++) + '_' + Math.random().toString(36).slice(2,6);
@@ -555,9 +611,8 @@ function newDevice(type,x,y){
 }
 function getDev(id){ return devices.find(d=>d.id===id); }
 function portOffset(dev, port){
-  const n = DEVICE_TYPES[dev.type].ports;
-  const totalW = (n-1)*PORT_GAP;
-  return { x: DEVICE_W/2 - totalW/2 + port*PORT_GAP, y: PORT_ROW_Y + 5 };
+  const c = portLayout(dev)[port];
+  return { x: c.x, y: c.y + c.h/2 };  // 与链路端点一致：取端口中心
 }
 function portAbs(dev, port){
   const o = portOffset(dev,port);
@@ -645,13 +700,18 @@ function render(){
 function renderNodes(){
   nodeLayer.innerHTML = devices.map(d=>{
     const t = DEVICE_TYPES[d.type];
+    const layout = portLayout(d);
     const ports = Array.from({length:t.ports},(_,i)=>{
+      const c = layout[i];
       const linked = links.some(l=>(l.a.dev===d.id&&l.a.port===i)||(l.b.dev===d.id&&l.b.port===i));
       const isStart = linkStart && linkStart.dev===d.id && linkStart.port===i;
       const hasIp = d.interfaces[i] && d.interfaces[i].ip;
-      return `<div class="port ${linked?'linked':''} ${isStart?'link-start':''} ${hasIp?'has-ip':''}" data-dev="${d.id}" data-port="${i}" title="${t.names[i]}${hasIp?' · '+d.interfaces[i].ip:''}"></div>`;
+      return `<div class="port ${linked?'linked':''} ${isStart?'link-start':''} ${hasIp?'has-ip':''}" style="left:${c.x}px;top:${c.y+c.h/2}px;width:${c.w}px;height:${c.h}px" data-dev="${d.id}" data-port="${i}" title="${t.names[i]}${hasIp?' · '+d.interfaces[i].ip:''}"></div>`;
     }).join('');
-    return `<div class="device ${selectedId===d.id?'selected':''}" data-id="${d.id}" style="left:${d.x}px;top:${d.y}px">
+    // 按端口实际布局下限确定卡片高度，保证所有端口行不被裁切
+    const maxPortBottom = Math.max(...layout.map(c=>c.y + c.h/2));
+    const minH = maxPortBottom + 8;
+    return `<div class="device ${selectedId===d.id?'selected':''}" data-id="${d.id}" data-kind="${d.type}" style="left:${d.x}px;top:${d.y}px;min-height:${minH}px">
       <div class="device-body">
         <div class="device-icon">${deviceSVG(d.type)}</div>
         <div class="device-name">${escapeHtml(d.name)}</div>
@@ -1307,7 +1367,7 @@ function loadDemo(){
   });
   devices=[
     mk('pc','PC-1',40,90,['192.168.1.10'],'192.168.1.1'),
-    mk('switch','SW-1',200,90,['','','','']),
+    mk('switch','SW-1',200,90),
     mk('router','R-1',370,90,['192.168.1.1','10.0.0.1','']),
     mk('firewall','FW-1',540,90,['10.0.0.2','172.16.1.1','']),
     mk('server','Web-Server',710,90,['172.16.1.10'],'172.16.1.1'),
