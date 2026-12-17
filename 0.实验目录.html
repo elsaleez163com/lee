@@ -15,7 +15,7 @@ h1{font-size:30px;color:#123a63;letter-spacing:1px;margin-bottom:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .card{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.94);
   border:1px solid rgba(45,85,135,.2);border-radius:14px;padding:16px 18px;
-  text-decoration:none;color:inherit;box-shadow:0 8px 24px rgba(30,70,120,.1);transition:.2s}
+  text-decoration:none;color:inherit;box-shadow:0 8px 24px rgba(30,70,120,.1);transition:.2s;cursor:pointer}
 .card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(30,70,120,.2);border-color:#0284c7}
 .num{font-size:22px;font-weight:800;color:#0284c7;background:rgba(2,132,199,.1);
   width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
@@ -24,95 +24,158 @@ h1{font-size:30px;color:#123a63;letter-spacing:1px;margin-bottom:8px}
 .d{font-size:11px;color:#7b90aa}
 .tag{font-size:10px;font-weight:700;color:#fff;padding:4px 9px;border-radius:10px;flex:none}
 .foot{margin-top:32px;font-size:12px;color:#7b90aa;text-align:center;line-height:1.8}
+
+/* 页面内播放器（覆盖层，不新开窗口） */
+.player{position:fixed;inset:0;z-index:1000;background:#081326;display:none;flex-direction:column}
+.player.show{display:flex}
+.player-bar{height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 18px;
+  background:linear-gradient(90deg,#0d2a4a,#123a63);color:#e8f0fb;
+  box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.player-bar .back{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);color:#fff;
+  padding:7px 14px;border-radius:8px;font-size:13px;cursor:pointer;transition:.2s;white-space:nowrap}
+.player-bar .back:hover{background:rgba(255,255,255,.22)}
+.player-bar .ptitle{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-bar .phint{margin-left:auto;font-size:11px;color:#93a6c4;white-space:nowrap}
+.player-frame{flex:1;position:relative;width:100%;min-height:0}
+.player-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a1830}
 </style></head><body><div class="wrap">
 <h1>网络攻防与安全实验 · 三维仿真资源</h1>
 <div class="sub">基于《基于华为eNSP网络攻防与安全实验教程（第二版修订）》制作 · 共 17 个工作任务</div>
 <div class="copy">广东交通职业技术学院 ● 课程资源开发团队 ● 版权所有　　　联系方式：<span>13533732878</span></div>
-<div class="grid"><a class="card" href="1.STP-defence.html" target="_blank">
+<div class="grid"><a class="card" href="1.STP-defence.html">
           <div class="num">01</div>
           <div class="body"><div class="t">生成树欺骗攻击与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="2.dhcp-spoofing-defense-3d.html" target="_blank">
+<a class="card" href="2.dhcp-spoofing-defense-3d.html">
           <div class="num">02</div>
           <div class="body"><div class="t">DHCP欺骗劫持与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="3.arp-spoofing-defense-3d.html" target="_blank">
+<a class="card" href="3.arp-spoofing-defense-3d.html">
           <div class="num">03</div>
           <div class="body"><div class="t">ARP欺骗攻击与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="4.dns-spoofing-defense-3d.html" target="_blank">
+<a class="card" href="4.dns-spoofing-defense-3d.html">
           <div class="num">04</div>
           <div class="body"><div class="t">DNS欺骗劫持与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="5.rip-route-spoofing-defense-3d.html" target="_blank">
+<a class="card" href="5.rip-route-spoofing-defense-3d.html">
           <div class="num">05</div>
           <div class="body"><div class="t">RIP路由项欺骗攻击与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="6.ospf-route-spoofing-defense-3d.html" target="_blank">
+<a class="card" href="6.ospf-route-spoofing-defense-3d.html">
           <div class="num">06</div>
           <div class="body"><div class="t">OSPF路由项欺骗攻击与防御策略</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="7.dos-urpf-defense-3d.html" target="_blank">
+<a class="card" href="7.dos-urpf-defense-3d.html">
           <div class="num">07</div>
           <div class="body"><div class="t">拒绝服务攻击与单播逆向路由转发</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#dc2626">攻击与防御</div>
         </a>
-<a class="card" href="8.mpls-bgp-p2p-vpn-3d.html" target="_blank">
+<a class="card" href="8.mpls-bgp-p2p-vpn-3d.html">
           <div class="num">08</div>
           <div class="body"><div class="t">部署MPLS-BGP点对点VPN</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="9.mpls-bgp-p2mp-vpn-3d.html" target="_blank">
+<a class="card" href="9.mpls-bgp-p2mp-vpn-3d.html">
           <div class="num">09</div>
           <div class="body"><div class="t">部署MPLS-BGP点对多点VPN</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="10.p2p-gre-tunnel-3d.html" target="_blank">
+<a class="card" href="10.p2p-gre-tunnel-3d.html">
           <div class="num">10</div>
           <div class="body"><div class="t">部署点对点GRE隧道</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="11.gre-over-ipsec-3d.html" target="_blank">
+<a class="card" href="11.gre-over-ipsec-3d.html">
           <div class="num">11</div>
           <div class="body"><div class="t">部署GRE over IPSec</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="12.gre-over-ipsec-comprehensive-3d.html" target="_blank">
+<a class="card" href="12.gre-over-ipsec-comprehensive-3d.html">
           <div class="num">12</div>
           <div class="body"><div class="t">GRE over IPSec 综合实验</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="13.p2mp-ipsec-vpn-3d.html" target="_blank">
+<a class="card" href="13.p2mp-ipsec-vpn-3d.html">
           <div class="num">13</div>
           <div class="body"><div class="t">部署点对多点IPSec VPN</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#7c3aed">VPN 隧道</div>
         </a>
-<a class="card" href="14.l2tp-remote-access-vpn-3d.html" target="_blank">
+<a class="card" href="14.l2tp-remote-access-vpn-3d.html">
           <div class="num">14</div>
           <div class="body"><div class="t">部署L2TP远程接入VPN</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#0284c7">远程接入</div>
         </a>
-<a class="card" href="15.firewall-zones-nat-3d.html" target="_blank">
+<a class="card" href="15.firewall-zones-nat-3d.html">
           <div class="num">15</div>
           <div class="body"><div class="t">防火墙区域划分与NAT</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#ea580c">防火墙</div>
         </a>
-<a class="card" href="16.active-standby-firewall-ha-3d.html" target="_blank">
+<a class="card" href="16.active-standby-firewall-ha-3d.html">
           <div class="num">16</div>
           <div class="body"><div class="t">主备备份型防火墙双机热备</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#ea580c">防火墙</div>
         </a>
-<a class="card" href="17.load-sharing-firewall-ha-3d.html" target="_blank">
+<a class="card" href="17.load-sharing-firewall-ha-3d.html">
           <div class="num">17</div>
           <div class="body"><div class="t">负载分担型防火墙双机热备</div><div class="d">三维仿真 · 语音讲解 · 交互实验 · 结果模拟</div></div>
           <div class="tag" style="background:#ea580c">防火墙</div>
         </a></div>
-<div class="foot">点击任一实验卡片即可在新窗口打开三维仿真动画。<br>
-建议使用 Chrome / Edge 浏览器并开启声音，点击页面中的「开始实验」图片按钮后语音讲解自动播放。</div>
-</div></body></html>
+<div class="foot">点击任一实验卡片即可在当前页面内播放三维仿真动画（不新开窗口）。<br>
+建议使用 Chrome / Edge 浏览器并开启声音；进入实验后点击页面中的「开始实验」按钮，语音讲解会自动播放。按 Esc 或点击「返回实验目录」可退出。</div>
+</div>
+
+<!-- 页面内播放器 -->
+<div class="player" id="player">
+  <div class="player-bar">
+    <button class="back" id="backBtn" type="button">‹ 返回实验目录</button>
+    <div class="ptitle" id="ptitle"></div>
+    <div class="phint">按 Esc 返回目录</div>
+  </div>
+  <div class="player-frame">
+    <iframe id="frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+  </div>
+</div>
+
+<script>
+(function () {
+  var player = document.getElementById('player');
+  var frame = document.getElementById('frame');
+  var ptitle = document.getElementById('ptitle');
+  var backBtn = document.getElementById('backBtn');
+
+  function openExp(url, title) {
+    ptitle.textContent = title || '三维仿真实验';
+    frame.src = url;
+    player.classList.add('show');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeExp() {
+    player.classList.remove('show');
+    frame.src = 'about:blank'; // 卸载实验，停止动画与语音
+    document.body.style.overflow = '';
+  }
+
+  var cards = document.querySelectorAll('.card');
+  for (var i = 0; i < cards.length; i++) {
+    cards[i].addEventListener('click', function (e) {
+      e.preventDefault(); // 阻止跳转/新窗口
+      var t = this.querySelector('.t');
+      openExp(this.getAttribute('href'), t ? t.textContent.trim() : '');
+    });
+  }
+
+  backBtn.addEventListener('click', closeExp);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && player.classList.contains('show')) closeExp();
+  });
+})();
+</script>
+</body></html>
