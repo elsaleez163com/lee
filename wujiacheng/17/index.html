@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>负载分担型防火墙双机热备 · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">负载分担型防火墙双机热备</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">30</span></span>
+    <button id="btnVoice" title="语音开关（云扬男声）">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击或拖动，精确定位本页讲解进度"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>本页第 1/1 句 · 第 1/30 页</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+
+const PAGES = [{"page":1,"title":"负载分担型防火墙双机热备在企业中的应用与部署案例","frames":3,"last":"assets/frames/s001_f03.png","sentences":[{"index":0,"text":"各位同学大家好，我是广州腾科网络技术有限公司的吴嘉诚。今天我们学习《负载分担型防火墙双机热备在企业中的应用与部署案例》。本知识点从一次部分用户掉线故障出发，讲清 Active-Active 架构、按流分担、会话同步、部署配置和排障方法。","audio":"assets/audio_synced/n001_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":2,"title":"课程导览：从看懂现象到落地实践","frames":2,"last":"assets/frames/s002_f02.png","sentences":[{"index":0,"text":"本页给出该知识点的学习路径。看现象：双机都在线，部分用户连接异常；懂架构：Active-Active、按流分担与权重；懂同步：配置一致、会话同步与状态检测；会部署：VRRP 多组、NAT 池、心跳与路由；能落地：电商与医院负载分担案例复盘。","audio":"assets/audio_synced/n002_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"跟着这条路径，先建立整体框架，再进入各环节的图解与案例。","audio":"assets/audio_synced/n002_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":3,"title":"课程目录","frames":2,"last":"assets/frames/s003_f02.png","sentences":[{"index":0,"text":"本知识点共分8个部分：引例、原理、同步、部署、排障、电商案例、医院案例、总结。","audio":"assets/audio_synced/n003_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看企业真实场景，再理解协议和技术原理，随后分析攻击或部署要点，最后用制造、金融等行业案例复盘，落到可执行的加固清单。","audio":"assets/audio_synced/n003_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":4,"title":"引例 · 一次“双机都在线，部分用户却掉线”的故障","frames":2,"last":"assets/frames/s004_f02.png","sentences":[{"index":0,"text":"进入第1章：引例——一次“双机都在线，部分用户却掉线”的故障。现象 · 根因 · 非对称与会话。","audio":"assets/audio_synced/n004_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看一家企业的故障场景。企业出口部署了两台防火墙，采用负载分担模式，两台设备都处于 Active 状态，监控显示 CPU 和会话分布比较均衡，管理员认为双机运行良好。","audio":"assets/audio_synced/n004_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":5,"title":"一次“双机都在线，部分用户却掉线”的故障","frames":8,"last":"assets/frames/s005_f08.png","sentences":[{"index":0,"text":"先看一家企业的故障场景。企业出口部署了两台防火墙，采用负载分担模式，两台设备都处于 Active 状态，监控显示 CPU 和会话分布比较均衡，管理员认为双机运行良好。但是业务部门反馈，部分用户访问内部系统时偶尔断开，刷新后又能恢复；更换浏览器或重新拨号后，有时又正常，问题表现为间歇性和部分用户，排查非常困难。管理员在防火墙上查看日志，发现大量报错提示会话不存在或状态检测失败，抓包显示有些用户请求经过防火墙 A，返回流量却经过了防火墙 B，而 B 上没有对应的会话表项。","audio":"assets/audio_synced/n005_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":6,"title":"一次“双机都在线，部分用户却掉线”的故障","frames":3,"last":"assets/frames/s006_f03.png","sentences":[{"index":0,"text":"进一步分析网络结构，发现下行交换机和上行路由器使用的是不同 VRRP 组，主设备不一致，导致去程和回程路径不对称；而会话同步在高峰期存在延迟，进一步放大了问题。还有一个隐患是两台防火墙的 NAT 地址池配置不一致，部分地址只在一台设备上存在，用户访问外网时源地址转换失败，导致部分业务异常。这次故障说明，负载分担双机热备虽然提高了资源利用率，但对路径对称性、配置一致性和会话同步要求更高。任何一个环节不一致，都可能表现为“部分用户异常”的疑难故障。","audio":"assets/audio_synced/n006_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":7,"title":"原理 · 负载分担架构与流量分工","frames":2,"last":"assets/frames/s007_f02.png","sentences":[{"index":0,"text":"进入第2章：原理——负载分担架构与流量分工。Active-Active · 按流分担 · 权重。","audio":"assets/audio_synced/n007_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"负载分担型双机热备，也叫 Active-Active 模式。两台防火墙同时处于主用状态，都转发业务流量，任何一台故障时，另一台接管全部流量。","audio":"assets/audio_synced/n007_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":8,"title":"负载分担架构与流量分工","frames":5,"last":"assets/frames/s008_f05.png","sentences":[{"index":0,"text":"负载分担型双机热备，也叫 Active-Active 模式。两台防火墙同时处于主用状态，都转发业务流量，任何一台故障时，另一台接管全部流量。常见的负载分担方式包括按 VRRP 组分担、按业务分流和按权重分担。VRRP 多组是指配置多个 VRRP 备份组，不同组的主设备分布在不同的防火墙上。例如，VRRP 组一的主设备是防火墙 A，VRRP 组二的主设备是防火墙 B。这样一部分业务的网关指向 A，另一部分业务的网关指向 B，两台设备都承载业务流量。按流分担是指同一条会话的流量固定经过同一台防火墙。负载均衡或策略路由根据源目地址、端口或哈希算法把流量分发到不同设备，但同一会话的往返流量要保持一致。","audio":"assets/audio_synced/n008_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":9,"title":"负载分担架构与流量分工","frames":4,"last":"assets/frames/s009_f04.png","sentences":[{"index":0,"text":"在负载分担模式下，最核心的挑战是保证同一会话的往返流量经过同一台防火墙。如果去程经过 A，回程经过 B，而 B 没有该会话，就会出现丢包或连接中断。如果网络结构无法保证完全对称，就必须依赖会话同步。防火墙之间实时同步会话表，让另一台设备也能识别已有的连接，从而在一定程度上容忍非对称流量。另外，负载分担模式下两台设备都需要配置相同的安全策略、NAT 规则和地址对象。任何一台配置缺失，都可能导致流量分发到该设备时被错误拒绝或无法转换。","audio":"assets/audio_synced/n009_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":10,"title":"同步 · 配置一致性与会话同步","frames":2,"last":"assets/frames/s010_f02.png","sentences":[{"index":0,"text":"进入第3章：同步——配置一致性与会话同步。会话表 · 状态检测 · 心跳。","audio":"assets/audio_synced/n010_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"负载分担模式同样使用 HRP 进行配置和会话同步。虽然两台设备都是 Active，但 HRP 仍然需要运行，用于同步配置、会话和状态信息，保证两台设备行为一致。","audio":"assets/audio_synced/n010_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":11,"title":"配置一致性与会话同步","frames":5,"last":"assets/frames/s011_f05.png","sentences":[{"index":0,"text":"负载分担模式同样使用 HRP 进行配置和会话同步。虽然两台设备都是 Active，但 HRP 仍然需要运行，用于同步配置、会话和状态信息，保证两台设备行为一致。配置同步确保两台设备的安全策略、NAT 规则、对象、区域和接口配置一致。管理员应在一台设备上修改配置，由 HRP 同步到另一台，避免两台设备分别修改导致配置漂移。会话同步确保一台设备上建立的连接会话实时备份到另一台。这样当流量因为路径变化或故障切换到另一台设备时，已有连接可以继续命中会话，不会立即中断。会话同步包括正向会话和反向会话，防火墙需要同步完整的会话状态，包括源地址、目的地址、端口、协议、状态和 NAT 转换信息，确保另一台设备可以直接使用。","audio":"assets/audio_synced/n011_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":12,"title":"配置一致性与会话同步","frames":4,"last":"assets/frames/s012_f04.png","sentences":[{"index":0,"text":"心跳链路在负载分担模式下同样重要。建议使用独立心跳接口和冗余链路，避免心跳中断导致设备误判状态；同时配置双机探测地址，降低误切换风险。版本一致同样重要。两台设备的系统版本、补丁版本和特性配置要一致，否则配置同步可能失败，会话同步格式也可能不兼容，导致切换或路径变化时业务异常。NAT 地址池在负载分担模式下必须统一规划。两台设备使用相同的公网地址池，避免某台设备没有可用地址或端口，导致流量分发到该设备时转换失败。","audio":"assets/audio_synced/n012_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":13,"title":"部署 · 负载分担双机部署流程","frames":2,"last":"assets/frames/s013_f02.png","sentences":[{"index":0,"text":"进入第4章：部署——负载分担双机部署流程。VRRP 多组 · NAT 池 · 路由。","audio":"assets/audio_synced/n013_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看负载分担双机的部署流程。第一步，设备选型和版本对齐。选择同型号、同硬件配置的设备，系统与补丁版本完全一致，确保特性、配置语法和同步机制兼容。","audio":"assets/audio_synced/n013_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":14,"title":"负载分担双机部署流程","frames":8,"last":"assets/frames/s014_f08.png","sentences":[{"index":0,"text":"下面看负载分担双机的部署流程。第一步，设备选型和版本对齐。选择同型号、同硬件配置的设备，系统与补丁版本完全一致，确保特性、配置语法和同步机制兼容。第二步，规划网络和地址。明确上下行链路连接、VRRP 组划分、虚拟地址、心跳地址和 NAT 地址池，确保去程和回程路径经过同一台设备或会话能够同步。第三步，配置心跳链路。使用独立物理接口直连或通过独立交换机连接，配置心跳地址和 HRP 参数，确保心跳链路低延迟、低丢包并具备冗余。第四步，启用 HRP 和同步。配置 HRP 主备状态、配置同步和会话同步，确认两台设备状态正常、配置一致、会话表同步。","audio":"assets/audio_synced/n014_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":15,"title":"负载分担双机部署流程","frames":3,"last":"assets/frames/s015_f03.png","sentences":[{"index":0,"text":"第五步，配置 VRRP 多组。为不同业务或不同网段配置多个 VRRP 组，让不同组的主设备分布在两台防火墙上，实现负载分担；同时确认上下行主备关系一致。第七步，验证路径对称性。从不同业务网段发起访问，使用路径追踪和会话表查询，确认去程和回程经过同一台防火墙，或者另一台防火墙能够同步到会话。第八步，故障演练。模拟一台防火墙断电、上行链路中断、心跳中断和高峰并发，验证另一台设备能否接管流量、会话是否连续、业务是否受影响，以及监控告警是否正常。第九步，性能与容量检查。监控两台设备的 CPU、内存、会话表、新建连接速率和吞吐量，确认负载分布符合预期，没有单台设备过载。","audio":"assets/audio_synced/n015_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":16,"title":"排障 · 非对称流量、裂脑与运维加固","frames":2,"last":"assets/frames/s016_f02.png","sentences":[{"index":0,"text":"进入第5章：排障——非对称流量、裂脑与运维加固。会话漂移 · 监控 · 演练。","audio":"assets/audio_synced/n016_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"再来看排障。负载分担模式下的故障往往表现为部分用户、部分业务异常，排查时首先要判断是否是非对称路径导致会话丢失。","audio":"assets/audio_synced/n016_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":17,"title":"非对称流量、裂脑与运维加固","frames":4,"last":"assets/frames/s017_f04.png","sentences":[{"index":0,"text":"再来看排障。负载分担模式下的故障往往表现为部分用户、部分业务异常，排查时首先要判断是否是非对称路径导致会话丢失。第一步，检查路径。使用路径追踪工具，分别追踪去程和回程，确认请求和响应是否经过同一台防火墙；如果不一致，检查上下行 VRRP、路由和负载均衡配置。第二步，检查会话。在两台防火墙分别查询同一会话，确认会话是否存在、状态是否一致、NAT 转换信息是否相同；如果一台有、一台没有，检查会话同步状态。第四步，检查心跳和同步状态。查看 HRP 状态、心跳链路质量和同步日志，确认没有同步中断、积压或失败；心跳异常可能导致状态误判和双主风险。","audio":"assets/audio_synced/n017_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":18,"title":"非对称流量、裂脑与运维加固","frames":5,"last":"assets/frames/s018_f05.png","sentences":[{"index":0,"text":"在安全加固方面，首先要保证两台设备的策略和 NAT 一致，避免因为某台设备配置缺失导致安全边界出现漏洞或业务中断。其次，要做好心跳和同步的监控告警。监控 HRP 状态、心跳链路质量、会话同步数量和配置同步结果，对异常及时告警并处理。第三，定期演练单机故障和回切。模拟一台设备断电或接口故障，确认另一台能够接管全部流量，业务不中断；设备恢复后检查会话和配置同步是否正常。第四，规范升级流程。升级时逐台进行，先升级备机，再切换角色升级原主机，确保升级期间至少有一台设备可用，升级后检查版本一致和同步正常。","audio":"assets/audio_synced/n018_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":19,"title":"电商案例 · 案例一：电商大促期间负载分担","frames":2,"last":"assets/frames/s019_f02.png","sentences":[{"index":0,"text":"进入第6章：电商案例——案例一：电商大促期间负载分担。扩容 · 稳定性 · 切换。","audio":"assets/audio_synced/n019_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看一个匿名的电商企业案例。电商平台大促期间流量是平时的三倍，原有单台防火墙在高峰时 CPU 接近饱和，决定改造为负载分担双机。","audio":"assets/audio_synced/n019_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":20,"title":"案例一：电商大促期间负载分担","frames":8,"last":"assets/frames/s020_f08.png","sentences":[{"index":0,"text":"下面看一个匿名的电商企业案例。电商平台大促期间流量是平时的三倍，原有单台防火墙在高峰时 CPU 接近饱和，决定改造为负载分担双机。项目部署两台同型号防火墙，统一版本，配置独立心跳和 HRP 同步，通过 VRRP 多组把不同业务的网关分别放在两台设备上，并统一 NAT 地址池和路由。","audio":"assets/audio_synced/n020_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":21,"title":"案例一：电商大促期间负载分担","frames":5,"last":"assets/frames/s021_f05.png","sentences":[{"index":0,"text":"为了验证大促承载能力，项目组进行了压力测试和故障演练，模拟单台设备断电、链路中断和高并发新建连接，确认另一台设备能够接管且业务不中断。大促期间，两台设备负载分布均衡，监控显示 CPU 和会话表处于安全范围，未发生因防火墙导致的业务中断，平台顺利完成大促保障。","audio":"assets/audio_synced/n021_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":22,"title":"医院案例 · 案例二：医院双出口负载分担","frames":2,"last":"assets/frames/s022_f02.png","sentences":[{"index":0,"text":"进入第7章：医院案例——案例二：医院双出口负载分担。业务分区 · 平滑割接。","audio":"assets/audio_synced/n022_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"第二个案例来自一家医院。医院有两个互联网出口，分别承载对外服务和办公上网，计划通过两台防火墙实现负载分担和高可用。","audio":"assets/audio_synced/n022_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":23,"title":"案例二：医院双出口负载分担","frames":4,"last":"assets/frames/s023_f04.png","sentences":[{"index":0,"text":"第二个案例来自一家医院。医院有两个互联网出口，分别承载对外服务和办公上网，计划通过两台防火墙实现负载分担和高可用。项目按业务划分 VRRP 组，对外服务区以防火墙 A 为主网关，办公区以防火墙 B 为主网关，上下行链路和路由配置保持一致，确保往返路径对称。","audio":"assets/audio_synced/n023_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":24,"title":"案例二：医院双出口负载分担","frames":5,"last":"assets/frames/s024_f05.png","sentences":[{"index":0,"text":"改造在业务低峰窗口进行，先配置备机并同步，再切换业务，保留回退方案；上线前验证了路径对称、会话同步和单机故障接管。上线后，医院双机运行稳定，资源利用率提高，单台设备维护时另一台能够承接业务，医院信息部门对可用性表示满意。","audio":"assets/audio_synced/n024_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":25,"title":"课程总结：部署清单“五个一”","frames":6,"last":"assets/frames/s025_f06.png","sentences":[{"index":0,"text":"本章做课程总结，给出可带走的加固清单：一套对称路径：上下行与回程路径经过同一台防火墙；一套一致配置：版本、接口、策略、NAT 与路由一致；一套同步机制：HRP 配置同步、会话同步与心跳冗余；一套流量规划：VRRP 多组、NAT 地址池与权重；一套监控演练：状态、会话、性能与故障切换演练。","audio":"assets/audio_synced/n025_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"路径对称  ·  配置一致  ·  会话同步  ·  监控到位  ·  常演练。","audio":"assets/audio_synced/n025_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4},{"index":2,"text":"请把这份清单对照自己的网络逐项核对，形成可执行的整改计划。","audio":"assets/audio_synced/n025_s02.mp3","fromFrame":4,"toFrame":6,"targetFrame":6}]},{"page":26,"title":"知识地图：一图贯穿本课","frames":8,"last":"assets/frames/s026_f08.png","sentences":[{"index":0,"text":"这张知识地图把整门课串起来：引例 → 原理 → 同步 → 部署 → 排障 → 电商案例 → 医院案例 → 总结。","audio":"assets/audio_synced/n026_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4},{"index":1,"text":"复习时可以先看这张图，尝试用自己的话复述各环节的核心问题、方法和案例结论；能讲清楚这条主线，就说明本知识点内容真正掌握了。","audio":"assets/audio_synced/n026_s01.mp3","fromFrame":4,"toFrame":8,"targetFrame":8}]},{"page":27,"title":"关键术语速记","frames":4,"last":"assets/frames/s027_f04.png","sentences":[{"index":0,"text":"这一页快速回顾本知识点的核心术语：负载分担双机热备：两台防火墙同时处于主用状态，共同转发业务流量，通过按流分担和会话同步提高资源利用率与可用性。；Active-Active：负载分担工作模式，两台防火墙同时转发业务，资源利用率更高，通常通过 VRRP 多组、策略路由或流量分发实现。；间歇性故障：部分用户、部分时段偶尔中断，通常与路径不对称、会话同步延迟、NAT 地址池冲突或链路状态有关。；非对称路径：请求和返回流量经过不同防火墙时，接收端防火墙找不到对应会话，状态检测会丢弃报文，导致连接异常。。","audio":"assets/audio_synced/n027_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"这些概念在后面配置与排障中会反复出现，建议结合图解记忆，而不是死背定义。","audio":"assets/audio_synced/n027_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4}]},{"page":28,"title":"互动思考：把知识带回你的网络","frames":3,"last":"assets/frames/s028_f03.png","sentences":[{"index":0,"text":"进入互动思考环节。","audio":"assets/audio_synced/n028_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"问题一：在「引例」场景中，你会先观察哪三个异常信号？。建议请学员结合自己的网络先给出观察指标。","audio":"assets/audio_synced/n028_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":2,"text":"问题二：「原理」的原理中，哪一个环节最容易被忽视？。引导学员回到协议原理和流量路径。","audio":"assets/audio_synced/n028_s02.mp3","fromFrame":2,"toFrame":2,"targetFrame":2},{"index":3,"text":"问题三：如果要把「医院案例」的做法迁移到你的网络，第一步做什么？。强调先盘点、再验证、后变更。","audio":"assets/audio_synced/n028_s03.mp3","fromFrame":2,"toFrame":3,"targetFrame":3}]},{"page":29,"title":"本节要点回顾","frames":6,"last":"assets/frames/s029_f06.png","sentences":[{"index":0,"text":"最后用五句话回顾本知识点：一套对称路径；一套一致配置；一套同步机制；一套流量规划；一套监控演练。","audio":"assets/audio_synced/n029_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3},{"index":1,"text":"如果这五点都能用自己的话讲清楚，并对应到具体配置或排查动作，本知识点的学习目标就达到了。","audio":"assets/audio_synced/n029_s01.mp3","fromFrame":3,"toFrame":6,"targetFrame":6}]},{"page":30,"title":"谢谢观看 · 负载分担型防火墙双机热备在企业中的应用与部署案例","frames":2,"last":"assets/frames/s030_f02.png","sentences":[{"index":0,"text":"本知识点到这里就结束了。感谢大家观看，课后请结合配套视频复习，并完成思考题与实操练习。","audio":"assets/audio_synced/n030_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"如果在学习或项目落地中遇到问题，欢迎课后交流。","audio":"assets/audio_synced/n030_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]}];
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, timer=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0, seekSub=0;
+let dragging=false;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+function A(path){return path}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+function staticSrc(p){return PAGES[p-1].last}
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=1;f<=nf;f++){
+    const im=new Image(); im.src=frameSrc(cur,f); frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(1,Math.min(nf,f));
+  if(f===lastShown) return;
+  lastShown=f;
+  if(frameImgs[f-1] && frameImgs[f-1].complete) img.src=frameImgs[f-1].src;
+  else img.src=frameSrc(cur,f);
+  img.alt=`第${cur}页 动画第${f}/${nf}帧`;
+}
+// 文字比对应语音提前约 1.4 秒显现（最多提前当前句时长的 30%）
+function leadRatio(durMs){
+  if(!durMs || !isFinite(durMs) || durMs<=0) return 0.2;
+  return Math.min(0.30, 1400/durMs);
+}
+function frameFor(r){
+  const s=sents()[sentIdx];
+  if(!s) return page().frames;
+  const from=s.fromFrame, to=s.toFrame;
+  if(from>=to) return to;
+  return Math.min(to, from+Math.floor((to-from+1)*Math.max(0,Math.min(1,r))));
+}
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  $('info').innerHTML=`<span class="pulse"></span>本页第 ${sentIdx+1}/${ss.length} 句 · 第 ${cur}/${N} 页 · 帧 ${s.toFrame}/${page().frames}`;
+}
+function setBar(frac){ $('bar').style.width=(Math.max(0,Math.min(1,frac))*100).toFixed(2)+'%'; }
+function pageFrac(r){ return (sentIdx+(r||0))/Math.max(1,sents().length); }
+function previewPage(frac){
+  const ss=sents(), i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  setBar(frac);
+  $('info').innerHTML=`<span class="pulse"></span>定位至本页第 ${i+1}/${ss.length} 句（松开跳转）`;
+}
+function seekPage(frac){
+  const ss=sents(), pos=Math.max(0,Math.min(1,frac))*ss.length;
+  const i=Math.min(ss.length-1,Math.floor(pos));
+  const sub=pos-i;
+  if(!started) startExperience();
+  stopAll();
+  sentIdx=i; seekSub=sub; paused=false; pauseAt=0; $('playPause').textContent='❚❚';
+  setBar(Math.max(0,Math.min(1,frac)));
+  playSentence();
+}
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } if(timer){ clearTimeout(timer); timer=0; } }
+function stopAll(){ advancing=false; cancelLoop(); audio.pause(); seekSub=0; }
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function runClock(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const dur=Math.max(2600, s.text.length*230);
+  segDur=dur; segStart=performance.now()-seekSub*dur; seekSub=0;
+  function tick(t){
+    if(!advancing) return;
+    const r=Math.min(1,(t-segStart)/dur);
+    const rText=Math.min(1, r + leadRatio(dur));
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    if(r<1) rafId=requestAnimationFrame(tick);
+    else { advancing=false; showFrame(s.toFrame); sentIdx++; if(!paused) playSentence(); }
+  }
+  rafId=requestAnimationFrame(tick);
+}
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      timer=setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  advancing=true;
+  cancelLoop();
+  showFrame(frameFor(leadRatio(0)));
+  updateInfo(); markCues();
+  segStart=performance.now();
+  const useClock = started && !voiceOn;
+  if(useClock || !s.audio){ runClock(); return; }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(s.toFrame);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  audio.onerror=()=>{ if(advancing) runClock(); };
+  function loop(){
+    if(!advancing) return;
+    let r=0, rText=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+      rText=Math.min(1, r + leadRatio(audio.duration*1000));
+    }
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(seekSub>0){
+      try{ if(audio.duration&&isFinite(audio.duration)) audio.currentTime=Math.max(0,Math.min(audio.duration-0.02,seekSub*audio.duration)); }catch(e){}
+      seekSub=0;
+    }else if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+function startExperience(){
+  hideGate();
+  try{
+    const s=sents()[0];
+    if(s&&s.audio){ audio.src=A(s.audio); audio.currentTime=0; const p=audio.play(); if(p&&p.then) p.catch(()=>{}); }
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步讲解版`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    try{ history.replaceState(null,'','#'+cur); }catch(e){}
+  }
+  preloadFrames();
+  if(!started){ showFrame(1); setBar(0); updateInfo(); return; }
+  if(!paused) playSentence();
+}
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;pauseAt=0;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+function fracOf(e){
+  const r=$('progress').getBoundingClientRect();
+  return Math.max(0,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)));
+}
+$('progress').addEventListener('pointerdown',e=>{
+  dragging=true;
+  try{ $('progress').setPointerCapture(e.pointerId); }catch(err){}
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointerup',e=>{
+  if(!dragging) return;
+  dragging=false;
+  try{ $('progress').releasePointerCapture(e.pointerId); }catch(err){}
+  seekPage(fracOf(e));
+});
+$('progress').addEventListener('pointercancel',()=>{ dragging=false; });
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+const hash=parseInt((location.hash||'').replace('#',''),10);
+if(hash>=1&&hash<=N) cur=hash;
+renderPage(true);
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+</body>
+</html>

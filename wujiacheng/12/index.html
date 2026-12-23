@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GRE over IPSec · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">GRE over IPSec</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">30</span></span>
+    <button id="btnVoice" title="语音开关（云扬男声）">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击或拖动，精确定位本页讲解进度"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>本页第 1/1 句 · 第 1/30 页</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+
+const PAGES = [{"page":1,"title":"GRE over IPSec在企业中的应用与综合部署案例","frames":3,"last":"assets/frames/s001_f03.png","sentences":[{"index":0,"text":"各位同学大家好，我是广州腾科网络技术有限公司的吴嘉诚。今天我们学习《GRE over IPSec 在企业中的应用与综合部署案例》。本知识点聚焦多分支、多链路的综合场景，讲清架构设计、路由收敛、质量保障和分阶段迁移方法。","audio":"assets/audio_synced/n001_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":2,"title":"课程导览：从看懂现象到落地实践","frames":2,"last":"assets/frames/s002_f02.png","sentences":[{"index":0,"text":"本页给出该知识点的学习路径。看现象：主备隧道同时失效，业务全面中断；懂架构：双运营商、主备隧道、总部与分支设计；懂路由：OSPF over GRE、BFD 与 NAT 豁免；懂质量：QoS、MTU/MSS 与安全策略协同；会迁移：分阶段割接、验证与回退方法。","audio":"assets/audio_synced/n002_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"跟着这条路径，先建立整体框架，再进入各环节的图解与案例。","audio":"assets/audio_synced/n002_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":3,"title":"课程目录","frames":2,"last":"assets/frames/s003_f02.png","sentences":[{"index":0,"text":"本知识点共分8个部分：引例、设计、路由、质量、迁移、制造案例、集团案例、总结。","audio":"assets/audio_synced/n003_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看企业真实场景，再理解协议和技术原理，随后分析攻击或部署要点，最后用制造、金融等行业案例复盘，落到可执行的加固清单。","audio":"assets/audio_synced/n003_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":4,"title":"引例 · 一次“多分支割接后主备同时失效”的故障","frames":2,"last":"assets/frames/s004_f02.png","sentences":[{"index":0,"text":"进入第1章：引例——一次“多分支割接后主备同时失效”的故障。现象 · 根因 · 设计缺陷。","audio":"assets/audio_synced/n004_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看一家制造企业的割接故障。企业总部与四个工厂之间采用 GRE over IPsec 互联，每个工厂有主备两条运营商链路，割接完成后不久，总部接到工厂全部离线的告警。","audio":"assets/audio_synced/n004_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":5,"title":"一次“多分支割接后主备同时失效”的故障","frames":8,"last":"assets/frames/s005_f08.png","sentences":[{"index":0,"text":"先看一家制造企业的割接故障。企业总部与四个工厂之间采用 GRE over IPsec 互联，每个工厂有主备两条运营商链路，割接完成后不久，总部接到工厂全部离线的告警。排查发现，主链路因为市政施工被挖断，备用链路物理上正常，但备用 GRE 隧道没有建立，IPsec 安全联盟也没有协商成功，导致工厂完全无法访问总部。更严重的是，总部侧 OSPF 邻居仍然显示 Full，路由表里还保留着指向已失效隧道的路由，流量被持续送到黑洞，业务中断持续了四十五分钟。","audio":"assets/audio_synced/n005_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":6,"title":"一次“多分支割接后主备同时失效”的故障","frames":3,"last":"assets/frames/s006_f03.png","sentences":[{"index":0,"text":"事后复盘发现三个问题：一是 OSPF 没有联动 BFD，死亡计时器太长；二是备用隧道从未做过联调验证，IPsec 感兴趣流和 NAT 豁免没有同步配置；三是割接窗口太短，没有做回退演练。这次故障说明，GRE over IPsec 的综合部署不是单条隧道配置的堆叠，而是架构、路由、安全、质量和迁移五方面的系统工程。任何一环缺失，都可能在故障时放大影响。接下来，我们先从综合组网需求与架构设计开始，看看一个可运营的 GRE over IPsec 企业方案应该包含哪些关键要素。","audio":"assets/audio_synced/n006_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":7,"title":"设计 · 综合组网需求与整体架构","frames":2,"last":"assets/frames/s007_f02.png","sentences":[{"index":0,"text":"进入第2章：设计——综合组网需求与整体架构。双运营商 · 主备隧道 · 路由设计。","audio":"assets/audio_synced/n007_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看需求分析。企业多分支互联通常有几类需求：私网互通、敏感数据加密、关键业务质量保障、链路高可用，以及统一监控和审计。","audio":"assets/audio_synced/n007_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":8,"title":"综合组网需求与整体架构","frames":8,"last":"assets/frames/s008_f08.png","sentences":[{"index":0,"text":"先看需求分析。企业多分支互联通常有几类需求：私网互通、敏感数据加密、关键业务质量保障、链路高可用，以及统一监控和审计。在架构设计上，建议每个分支采用双运营商链路，分别建立主备两条 GRE over IPsec 隧道。主备链路应来自不同运营商，避免同一物理路径同时中断。总部侧建议部署双网关或双隧道终结设备，与分支主备隧道对应。总部双机之间可以运行 VRRP 或动态路由，确保主备设备状态一致，并能承载分支流量。在隧道规划上，主备隧道使用不同的隧道网段和源目地址，路由优先级不同。主隧道承载正常业务，备用隧道平时可以建立但不转发，或者通过路由度量控制为备份路径。","audio":"assets/audio_synced/n008_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":9,"title":"综合组网需求与整体架构","frames":3,"last":"assets/frames/s009_f03.png","sentences":[{"index":0,"text":"GRE over IPsec 的隧道模板要统一：IKE 版本、加密算法、完整性算法、PFS、SA 生存期、DPD、Keepalive、MTU 和 MSS 参数都应按统一标准配置，减少分支差异。此外，还要考虑分支规模。分支数量多时，建议按区域设置区域网关或区域 Hub，分支就近接入，区域之间再通过骨干链路互联，减少总部压力和长距离时延。最后，架构设计要明确哪些流量走隧道、哪些流量本地互联网访问，也就是全隧道还是分离隧道，避免分支互联网流量全部绕行总部造成带宽浪费。","audio":"assets/audio_synced/n009_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":10,"title":"路由 · 动态路由、BFD 与 NAT 豁免","frames":2,"last":"assets/frames/s010_f02.png","sentences":[{"index":0,"text":"进入第3章：路由——动态路由、BFD 与 NAT 豁免。OSPF over GRE · 快速收敛。","audio":"assets/audio_synced/n010_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"再看路由设计。GRE over IPsec 的一个重要优势是可以在隧道接口上运行动态路由协议，最常用的是 OSPF。分支通过 OSPF 学习总部私网路由，总部也学习分支路由。","audio":"assets/audio_synced/n010_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":11,"title":"动态路由、BFD 与 NAT 豁免","frames":5,"last":"assets/frames/s011_f05.png","sentences":[{"index":0,"text":"再看路由设计。GRE over IPsec 的一个重要优势是可以在隧道接口上运行动态路由协议，最常用的是 OSPF。分支通过 OSPF 学习总部私网路由，总部也学习分支路由。运行 OSPF 时，要注意接口网络类型、区域划分和路由过滤。隧道是点对点接口，通常配置为点对点网络类型，减少邻居建立时间；同时用前缀过滤限制可发布的网段。分支通常有主备两条隧道，可以配置浮动静态路由或用 OSPF 开销调整主备优先级。主隧道路由优先级更高，备用隧道作为备份，避免主备同时转发造成非对称路径。为了加快故障检测，必须配置 BFD。BFD 可以在毫秒级检测到隧道或邻居故障，并通知 OSPF 快速收敛，避免前面案例中邻居长期显示 Full 的问题。","audio":"assets/audio_synced/n011_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":12,"title":"动态路由、BFD 与 NAT 豁免","frames":4,"last":"assets/frames/s012_f04.png","sentences":[{"index":0,"text":"配置 BFD 时，要确认两端都启用，参数一致，并在 OSPF 进程中关联 BFD。同时要关注 BFD 的检测时间不要过短，避免因为网络抖动造成误切换。NAT 豁免是另一个容易忽略的点。分支出口如果启用了源 NAT，VPN 流量可能被错误转换，导致 IPsec 感兴趣流不匹配或协商失败，必须对 VPN 流量做豁免。如果分支使用动态公网地址，点对点 GRE over IPsec 的配置会更复杂。通常需要固定地址或使用动态地址协商机制，综合部署中建议优先为隧道端点分配固定地址。路由设计完成后，还要做故障演练：断开主链路，确认 BFD 触发 OSPF 收敛，备用隧道接管；再恢复主链路，确认路由回切正常，避免来回震荡。","audio":"assets/audio_synced/n012_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":13,"title":"质量 · QoS、MTU 与安全策略协同","frames":2,"last":"assets/frames/s013_f02.png","sentences":[{"index":0,"text":"进入第4章：质量——QoS、MTU 与安全策略协同。关键业务优先 · 加密与审计。","audio":"assets/audio_synced/n013_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"接下来看质量保障。GRE over IPsec 封装开销大，如果 QoS 和 MTU 没做好，业务在加密后可能出现时延、抖动、丢包甚至大包不通。","audio":"assets/audio_synced/n013_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":14,"title":"QoS、MTU 与安全策略协同","frames":5,"last":"assets/frames/s014_f05.png","sentences":[{"index":0,"text":"接下来看质量保障。GRE over IPsec 封装开销大，如果 QoS 和 MTU 没做好，业务在加密后可能出现时延、抖动、丢包甚至大包不通。QoS 设计首先要做业务分类。例如视频会议和语音是实时业务，优先级最高；生产系统和 ERP 是关键业务，次之；办公和备份流量优先级较低。然后在隧道接口和公网出接口配置 QoS 策略，使用优先级映射、队列调度和带宽限制。关键业务获得带宽保障，低优先级流量在拥塞时被适当丢弃。批量数据同步要安排在业务低峰期，并做带宽限速，避免备份流量占满隧道，影响在线业务。可以结合时间调度或限速策略实现。","audio":"assets/audio_synced/n014_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":15,"title":"QoS、MTU 与安全策略协同","frames":4,"last":"assets/frames/s015_f04.png","sentences":[{"index":0,"text":"MTU 方面，建议隧道接口 MTU 设置为一千四百字节左右，并在隧道接口配置 TCP MSS 调整。上线前用不同长度的报文测试，确认没有分片和丢包。安全策略要与路由和 NAT 协同。IPsec 感兴趣流要覆盖所有需要保护的隧道内网段；NAT 设备要对 VPN 流量豁免；防火墙策略要放行 IKE、ESP 和 GRE，并限制来源地址。同时要关注策略顺序。出口设备上可能存在多条安全策略和 NAT 策略，VPN 流量必须优先匹配正确的策略；变更后要检查命中计数，确认策略实际生效。最后，建立质量监控。监控主备隧道状态、时延、丢包、带宽利用率和 QoS 队列统计，对关键业务体验异常及时告警，为容量规划提供依据。","audio":"assets/audio_synced/n015_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":16,"title":"迁移 · 分阶段迁移与验证方法","frames":2,"last":"assets/frames/s016_f02.png","sentences":[{"index":0,"text":"进入第5章：迁移——分阶段迁移与验证方法。试点 · 并行 · 割接 · 回退。","audio":"assets/audio_synced/n016_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看迁移方法。多分支综合部署不建议一次性全网割接，而是要采用分阶段迁移：先试点、再并行、后分批割接、最后验收优化。","audio":"assets/audio_synced/n016_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":17,"title":"分阶段迁移与验证方法","frames":5,"last":"assets/frames/s017_f05.png","sentences":[{"index":0,"text":"下面看迁移方法。多分支综合部署不建议一次性全网割接，而是要采用分阶段迁移：先试点、再并行、后分批割接、最后验收优化。第一阶段是试点。选择一个业务影响较小、代表性强的分支，完成主备隧道、OSPF、BFD、QoS、NAT 豁免和监控的完整部署，形成标准配置模板。第二阶段是并行运行。试点验证通过后，新链路与原链路并行运行一段时间，观察业务质量、路由收敛和安全策略是否稳定，同时完善监控和运维手册。第三阶段是分批割接。按业务批次和地域分批切换，每批选择夜间低峰窗口，提前通知业务部门，准备好回退配置和应急联系人，割接后立即验证业务。","audio":"assets/audio_synced/n017_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":18,"title":"分阶段迁移与验证方法","frames":4,"last":"assets/frames/s018_f04.png","sentences":[{"index":0,"text":"第四阶段是验收优化。全量割接完成后，统一检查隧道状态、路由表、IPsec 安全联盟、QoS 统计和业务质量，针对发现的问题做参数优化和策略调整。迁移过程中一定要注意回退。每次割接前备份配置，保留原链路和原路由，并明确回退条件和操作步骤；一旦切换后出现无法快速解决的问题，立即回退恢复业务。另外，割接窗口要充分，不能为了赶时间压缩验证环节。前面的案例就是因为窗口太短，主备隧道未联调、BFD 未配置，最终在故障时付出了更大代价。","audio":"assets/audio_synced/n018_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":19,"title":"制造案例 · 案例一：多工厂双链路综合部署","frames":2,"last":"assets/frames/s019_f02.png","sentences":[{"index":0,"text":"进入第6章：制造案例——案例一：多工厂双链路综合部署。总部与四个工厂。","audio":"assets/audio_synced/n019_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看一个匿名的制造企业案例。企业总部与四个工厂通过 GRE over IPsec 互联，每个工厂双链路接入，要求关键业务加密传输、主备快速切换。","audio":"assets/audio_synced/n019_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":20,"title":"案例一：多工厂双链路综合部署","frames":8,"last":"assets/frames/s020_f08.png","sentences":[{"index":0,"text":"下面看一个匿名的制造企业案例。企业总部与四个工厂通过 GRE over IPsec 互联，每个工厂双链路接入，要求关键业务加密传输、主备快速切换。方案采用总部双网关加分支双隧道架构。每个工厂主备链路分别接入不同运营商，主隧道承载业务，备用隧道预建立并配置 BFD，OSPF 通过隧道学习私网路由。割接分三个晚上完成：第一晚试点一个工厂，第二晚迁移两个工厂，第三晚迁移剩余工厂。每次割接前备份配置，保留旧链路，割接后验证网页、ERP、视频和文件传输。","audio":"assets/audio_synced/n020_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":21,"title":"案例一：多工厂双链路综合部署","frames":5,"last":"assets/frames/s021_f05.png","sentences":[{"index":0,"text":"上线后，团队模拟主链路中断和总部网关故障，确认 BFD 触发路由切换，备用隧道接管，业务中断时间小于十五秒；抓包确认公网只看到 ESP 加密报文，业务大包传输正常。这个案例说明，综合部署要从架构、路由、质量、安全和迁移五个方面一起考虑，并通过演练验证主备切换和回退能力。","audio":"assets/audio_synced/n021_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":22,"title":"集团案例 · 案例二：连锁集团多分支改造","frames":2,"last":"assets/frames/s022_f02.png","sentences":[{"index":0,"text":"进入第7章：集团案例——案例二：连锁集团多分支改造。统一模板 · 集中监控。","audio":"assets/audio_synced/n022_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"第二个案例来自一家连锁集团。集团有三十多个分支门店，原先各分支独立采购设备、配置隧道，标准不统一，故障排查看不到全局状态。","audio":"assets/audio_synced/n022_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":23,"title":"案例二：连锁集团多分支改造","frames":4,"last":"assets/frames/s023_f04.png","sentences":[{"index":0,"text":"第二个案例来自一家连锁集团。集团有三十多个分支门店，原先各分支独立采购设备、配置隧道，标准不统一，故障排查看不到全局状态。集团决定统一改造为 GRE over IPsec 架构，制定统一的分支配置模板：统一 IKEv2、统一加密算法、统一隧道网段规划、统一 OSPF 与 BFD 参数、统一 QoS 和 MTU 设置。","audio":"assets/audio_synced/n023_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":24,"title":"案例二：连锁集团多分支改造","frames":5,"last":"assets/frames/s024_f05.png","sentences":[{"index":0,"text":"迁移采用分批方式，每批五个分支，新旧链路并行运行两周，确认业务稳定后再撤除旧链路。集团建立了集中监控看板，统一展示各分支隧道状态、时延、丢包和加密状态。改造完成后，分支故障定位时间明显缩短，主备切换稳定，所有分支流量均被 IPsec 加密保护，集团顺利通过了统一安全审计。","audio":"assets/audio_synced/n024_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":25,"title":"课程总结：综合部署清单“五个一”","frames":6,"last":"assets/frames/s025_f06.png","sentences":[{"index":0,"text":"本章做课程总结，给出可带走的加固清单：一套总体架构：双运营商、主备隧道与统一模板；一套路由方案：OSPF over GRE、BFD 与路由过滤；一套质量策略：QoS、MTU/MSS 与业务分级；一套安全策略：感兴趣流、NAT 豁免与审计；一套迁移方法：试点、并行、分批割接与回退。","audio":"assets/audio_synced/n025_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"架构先行  ·  路由收敛  ·  质量保障  ·  安全协同  ·  平滑迁移。","audio":"assets/audio_synced/n025_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4},{"index":2,"text":"请把这份清单对照自己的网络逐项核对，形成可执行的整改计划。","audio":"assets/audio_synced/n025_s02.mp3","fromFrame":4,"toFrame":6,"targetFrame":6}]},{"page":26,"title":"知识地图：一图贯穿本课","frames":8,"last":"assets/frames/s026_f08.png","sentences":[{"index":0,"text":"这张知识地图把整门课串起来：引例 → 设计 → 路由 → 质量 → 迁移 → 制造案例 → 集团案例 → 总结。","audio":"assets/audio_synced/n026_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4},{"index":1,"text":"复习时可以先看这张图，尝试用自己的话复述各环节的核心问题、方法和案例结论；能讲清楚这条主线，就说明本知识点内容真正掌握了。","audio":"assets/audio_synced/n026_s01.mp3","fromFrame":4,"toFrame":8,"targetFrame":8}]},{"page":27,"title":"关键术语速记","frames":4,"last":"assets/frames/s027_f04.png","sentences":[{"index":0,"text":"这一页快速回顾本知识点的核心术语：综合部署：在 GRE over IPsec 基础上，结合双运营商链路、动态路由、BFD、QoS、NAT 豁免、监控和分…；多分支互联：总部与多个工厂通过 GRE over IPsec 隧道互联，每个分支配置主备双链路，目标是实现高可用、加密传…；主备失效：主链路中断后，备用链路未能接管，通常与隧道配置、IPsec 策略、NAT 豁免或路由未就绪有关。；路由黑洞：隧道实际已失效，但路由协议没有及时感知，路由仍指向失效隧道，导致流量被丢弃。。","audio":"assets/audio_synced/n027_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"这些概念在后面配置与排障中会反复出现，建议结合图解记忆，而不是死背定义。","audio":"assets/audio_synced/n027_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4}]},{"page":28,"title":"互动思考：把知识带回你的网络","frames":3,"last":"assets/frames/s028_f03.png","sentences":[{"index":0,"text":"进入互动思考环节。","audio":"assets/audio_synced/n028_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"问题一：在「引例」场景中，你会先观察哪三个异常信号？。建议请学员结合自己的网络先给出观察指标。","audio":"assets/audio_synced/n028_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":2,"text":"问题二：「设计」的原理中，哪一个环节最容易被忽视？。引导学员回到协议原理和流量路径。","audio":"assets/audio_synced/n028_s02.mp3","fromFrame":2,"toFrame":2,"targetFrame":2},{"index":3,"text":"问题三：如果要把「集团案例」的做法迁移到你的网络，第一步做什么？。强调先盘点、再验证、后变更。","audio":"assets/audio_synced/n028_s03.mp3","fromFrame":2,"toFrame":3,"targetFrame":3}]},{"page":29,"title":"本节要点回顾","frames":6,"last":"assets/frames/s029_f06.png","sentences":[{"index":0,"text":"最后用五句话回顾本知识点：一套总体架构；一套路由方案；一套质量策略；一套安全策略；一套迁移方法。","audio":"assets/audio_synced/n029_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3},{"index":1,"text":"如果这五点都能用自己的话讲清楚，并对应到具体配置或排查动作，本知识点的学习目标就达到了。","audio":"assets/audio_synced/n029_s01.mp3","fromFrame":3,"toFrame":6,"targetFrame":6}]},{"page":30,"title":"谢谢观看 · GRE over IPSec 在企业中的应用与综合部署案例","frames":2,"last":"assets/frames/s030_f02.png","sentences":[{"index":0,"text":"本知识点到这里就结束了。感谢大家观看，课后请结合配套视频复习，并完成思考题与实操练习。","audio":"assets/audio_synced/n030_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"如果在学习或项目落地中遇到问题，欢迎课后交流。","audio":"assets/audio_synced/n030_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]}];
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, timer=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0, seekSub=0;
+let dragging=false;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+function A(path){return path}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+function staticSrc(p){return PAGES[p-1].last}
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=1;f<=nf;f++){
+    const im=new Image(); im.src=frameSrc(cur,f); frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(1,Math.min(nf,f));
+  if(f===lastShown) return;
+  lastShown=f;
+  if(frameImgs[f-1] && frameImgs[f-1].complete) img.src=frameImgs[f-1].src;
+  else img.src=frameSrc(cur,f);
+  img.alt=`第${cur}页 动画第${f}/${nf}帧`;
+}
+// 文字比对应语音提前约 1.4 秒显现（最多提前当前句时长的 30%）
+function leadRatio(durMs){
+  if(!durMs || !isFinite(durMs) || durMs<=0) return 0.2;
+  return Math.min(0.30, 1400/durMs);
+}
+function frameFor(r){
+  const s=sents()[sentIdx];
+  if(!s) return page().frames;
+  const from=s.fromFrame, to=s.toFrame;
+  if(from>=to) return to;
+  return Math.min(to, from+Math.floor((to-from+1)*Math.max(0,Math.min(1,r))));
+}
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  $('info').innerHTML=`<span class="pulse"></span>本页第 ${sentIdx+1}/${ss.length} 句 · 第 ${cur}/${N} 页 · 帧 ${s.toFrame}/${page().frames}`;
+}
+function setBar(frac){ $('bar').style.width=(Math.max(0,Math.min(1,frac))*100).toFixed(2)+'%'; }
+function pageFrac(r){ return (sentIdx+(r||0))/Math.max(1,sents().length); }
+function previewPage(frac){
+  const ss=sents(), i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  setBar(frac);
+  $('info').innerHTML=`<span class="pulse"></span>定位至本页第 ${i+1}/${ss.length} 句（松开跳转）`;
+}
+function seekPage(frac){
+  const ss=sents(), pos=Math.max(0,Math.min(1,frac))*ss.length;
+  const i=Math.min(ss.length-1,Math.floor(pos));
+  const sub=pos-i;
+  if(!started) startExperience();
+  stopAll();
+  sentIdx=i; seekSub=sub; paused=false; pauseAt=0; $('playPause').textContent='❚❚';
+  setBar(Math.max(0,Math.min(1,frac)));
+  playSentence();
+}
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } if(timer){ clearTimeout(timer); timer=0; } }
+function stopAll(){ advancing=false; cancelLoop(); audio.pause(); seekSub=0; }
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function runClock(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const dur=Math.max(2600, s.text.length*230);
+  segDur=dur; segStart=performance.now()-seekSub*dur; seekSub=0;
+  function tick(t){
+    if(!advancing) return;
+    const r=Math.min(1,(t-segStart)/dur);
+    const rText=Math.min(1, r + leadRatio(dur));
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    if(r<1) rafId=requestAnimationFrame(tick);
+    else { advancing=false; showFrame(s.toFrame); sentIdx++; if(!paused) playSentence(); }
+  }
+  rafId=requestAnimationFrame(tick);
+}
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      timer=setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  advancing=true;
+  cancelLoop();
+  showFrame(frameFor(leadRatio(0)));
+  updateInfo(); markCues();
+  segStart=performance.now();
+  const useClock = started && !voiceOn;
+  if(useClock || !s.audio){ runClock(); return; }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(s.toFrame);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  audio.onerror=()=>{ if(advancing) runClock(); };
+  function loop(){
+    if(!advancing) return;
+    let r=0, rText=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+      rText=Math.min(1, r + leadRatio(audio.duration*1000));
+    }
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(seekSub>0){
+      try{ if(audio.duration&&isFinite(audio.duration)) audio.currentTime=Math.max(0,Math.min(audio.duration-0.02,seekSub*audio.duration)); }catch(e){}
+      seekSub=0;
+    }else if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+function startExperience(){
+  hideGate();
+  try{
+    const s=sents()[0];
+    if(s&&s.audio){ audio.src=A(s.audio); audio.currentTime=0; const p=audio.play(); if(p&&p.then) p.catch(()=>{}); }
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步讲解版`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    try{ history.replaceState(null,'','#'+cur); }catch(e){}
+  }
+  preloadFrames();
+  if(!started){ showFrame(1); setBar(0); updateInfo(); return; }
+  if(!paused) playSentence();
+}
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;pauseAt=0;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+function fracOf(e){
+  const r=$('progress').getBoundingClientRect();
+  return Math.max(0,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)));
+}
+$('progress').addEventListener('pointerdown',e=>{
+  dragging=true;
+  try{ $('progress').setPointerCapture(e.pointerId); }catch(err){}
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointerup',e=>{
+  if(!dragging) return;
+  dragging=false;
+  try{ $('progress').releasePointerCapture(e.pointerId); }catch(err){}
+  seekPage(fracOf(e));
+});
+$('progress').addEventListener('pointercancel',()=>{ dragging=false; });
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+const hash=parseInt((location.hash||'').replace('#',''),10);
+if(hash>=1&&hash<=N) cur=hash;
+renderPage(true);
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+</body>
+</html>

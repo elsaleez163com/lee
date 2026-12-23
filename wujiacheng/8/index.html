@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MPLS-BGP点对点VPN · 声画同步讲解版</title>
+<style>
+  :root{--bg:#eef2f8;--panel:#ffffff;--panel2:#eef3f9;--line:#d3ddea;
+    --fg:#26313f;--muted:#6b7a8d;--accent:#2f7fe0;--accent2:#e5484d;--ok:#1a9c62}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    color:var(--fg);overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(120,165,225,.22) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 92% 108%, rgba(110,190,200,.16) 0%, transparent 60%),
+      #eef2f8;
+  }
+  .app{display:flex;flex-direction:column;height:100vh;width:100vw}
+  .topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;
+    padding:0 18px;background:linear-gradient(180deg,#ffffff 0%,#f5f8fc 100%);
+    border-bottom:1px solid #d8e1ee;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 4px 16px rgba(60,90,140,.08)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px rgba(229,72,77,.5)}
+  .brand{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;color:var(--ok);border:1px solid #a8dcc4;background:#e7f6ee;padding:2px 7px;border-radius:20px;white-space:nowrap}
+  .spacer{flex:1}
+  .counter{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .counter b{color:var(--fg);font-size:16px}
+  button{font:inherit;color:var(--fg);background:#ffffff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 11px;cursor:pointer;transition:.15s;white-space:nowrap;font-size:13px}
+  button:hover{background:#eaf1fa;border-color:#b9cbe0}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.icon{width:36px;padding:6px 0;text-align:center;font-size:16px}
+
+  .main{flex:1;min-height:0;display:flex;position:relative}
+  .stage{position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 62% 72% at 50% 46%, rgba(255,255,255,.8) 0%, rgba(255,255,255,0) 72%),
+      linear-gradient(160deg,#eef4fb 0%,#e2ecf7 55%,#d9e5f2 100%);
+  }
+  /* cybersecurity backdrop: circuit traces + network nodes + shield, low contrast */
+  .net-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.9}
+  .net-bg .flow-line{animation:flowmove 8s linear infinite}
+  @keyframes flowmove{0%{opacity:.2}50%{opacity:.7}100%{opacity:.2}}
+  @media (prefers-reduced-motion:reduce){.net-bg .flow-line{animation:none}}
+  /* click-to-start gate: browsers block auto audio until a user gesture */
+  .start-gate{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:rgba(238,244,251,.55);backdrop-filter:blur(3px);cursor:pointer;transition:opacity .3s}
+  .start-gate.hide{opacity:0;pointer-events:none}
+  .start-card{background:rgba(255,255,255,.96);border:1px solid #c9d9ec;border-radius:18px;
+    padding:26px 34px;text-align:center;box-shadow:0 18px 50px rgba(50,80,130,.22)}
+  .start-play{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 14px;
+    box-shadow:0 8px 22px rgba(47,127,224,.4)}
+  .start-card .h{font-size:16px;font-weight:600;margin-bottom:5px}
+  .start-card .p{font-size:12px;color:var(--muted);line-height:1.7}
+  .slide-wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:18px 66px}
+  #slideImg{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;
+    box-shadow:0 18px 50px rgba(50,80,130,.22),0 2px 8px rgba(40,70,120,.12),0 0 0 1px rgba(120,150,190,.25);
+    border-radius:4px;user-select:none;-webkit-user-drag:none}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.9);border:1px solid #cdd9e8;color:var(--fg);z-index:5;opacity:.9;
+    box-shadow:0 4px 14px rgba(50,80,130,.15)}
+  .nav:hover{opacity:1;transform:translateY(-50%) scale(1.06)}
+  .nav.prev{left:12px}.nav.next{right:12px}
+  .nav[disabled]{opacity:.3;cursor:not-allowed;transform:translateY(-50%)}
+
+  .side{width:350px;flex:0 0 350px;background:linear-gradient(180deg,#ffffff 0%,#f6f9fd 100%);
+    border-left:1px solid #d8e1ee;display:flex;flex-direction:column;overflow:hidden}
+  .side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:13px;font-weight:600;margin-bottom:3px}
+  .side-head .s{font-size:11px;color:var(--muted)}
+  .script{flex:1;overflow-y:auto;padding:12px 14px}
+  .cue{display:flex;gap:9px;padding:9px 10px;margin-bottom:7px;border-radius:9px;
+    border:1px solid #e2e9f2;cursor:pointer;transition:.15s;background:#f4f8fc}
+  .cue:hover{border-color:#b9cbe0}
+  .cue.active{border-color:var(--accent);background:#e6f0fc;box-shadow:0 2px 8px rgba(47,127,224,.12)}
+  .cue.done{opacity:.6}
+  .cue .n{flex:0 0 22px;height:22px;border-radius:50%;background:#d5dfeb;color:#51637a;
+    font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .cue.active .n{background:var(--accent);color:#fff}
+  .cue .x{font-size:13px;line-height:1.7;color:#35435a}
+
+  .bottombar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:13px;padding:0 18px;
+    background:linear-gradient(0deg,#f5f8fc 0%,#ffffff 100%);
+    border-top:1px solid #d8e1ee;box-shadow:0 -1px 0 rgba(255,255,255,.8) inset,0 -4px 16px rgba(60,90,140,.08)}
+  .progress{flex:1;height:6px;background:#dbe4f0;border-radius:99px;overflow:hidden;cursor:pointer;
+    box-shadow:0 1px 2px rgba(60,90,140,.12) inset}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,#2f7fe0,var(--accent),#7fc4ff);border-radius:99px;
+    transition:width .15s;box-shadow:0 0 10px rgba(47,127,224,.5)}
+  .hint{font-size:11px;color:var(--muted);white-space:nowrap}
+  .copyright{font-size:13px;font-weight:600;color:#1f5fae;white-space:nowrap;letter-spacing:.3px;
+    padding:4px 11px;border:1px solid #b9d2f0;border-radius:20px;background:#eaf2fc;
+    box-shadow:0 1px 3px rgba(47,127,224,.12);margin-left:6px}
+  .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px;
+    animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.35}50%{opacity:1}}
+
+  .outline{position:fixed;top:0;right:0;bottom:0;width:330px;background:#ffffff;
+    border-left:1px solid #d8e1ee;z-index:30;transform:translateX(100%);transition:transform .25s ease;
+    display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(50,80,130,.18)}
+  .outline.open{transform:translateX(0)}
+  .outline-head{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+  .thumbs{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .thumb{background:#f4f8fc;border:2px solid transparent;border-radius:8px;padding:4px;cursor:pointer;position:relative}
+  .thumb:hover{border-color:#b9cbe0}.thumb.active{border-color:var(--accent);background:#e6f0fc}
+  .thumb img{width:100%;display:block;border-radius:3px;background:#fff}
+  .thumb .num{position:absolute;left:7px;top:7px;background:rgba(30,50,80,.78);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px}
+  .thumb .ttl{font-size:11px;color:var(--muted);padding:4px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:900px){.side{display:none}.hint{display:none}}
+  @media (max-width:760px){.copyright{display:none}}
+  @media (max-width:720px){.topbar{padding:0 10px;gap:7px}.tag{display:none}
+    .slide-wrap{padding:10px 8px}.nav{width:40px;height:40px;font-size:24px}
+    .nav.prev{left:4px}.nav.next{right:4px}.bottombar{gap:8px;padding:0 10px}}
+
+
+
+
+
+/* ===== GORGEOUS FX CSS START ===== */
+/* ===== 矩阵代码雨动效引擎 CSS ===== */
+.stage{isolation:isolate}
+/* 氛围层：数字雨 + 扫描线，位于幻灯片图片之下 */
+.fx-atmosphere{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fx-scanline{position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,rgba(26,156,98,.38),transparent);
+  animation:fxScan 7s linear infinite}
+@keyframes fxScan{0%{top:-2px}100%{top:100%}}
+/* 终端方括号角标，位于舞台边缘，不遮挡居中幻灯片 */
+.fx-corner{position:absolute;width:26px;height:26px;z-index:4;pointer-events:none;
+  border:0 solid rgba(26,156,98,.7);animation:fxBlink 3s ease-in-out infinite}
+.fx-corner.tl{top:12px;left:12px;border-top-width:2px;border-left-width:2px}
+.fx-corner.tr{top:12px;right:12px;border-top-width:2px;border-right-width:2px;animation-delay:1.5s}
+.fx-corner.bl{bottom:12px;left:12px;border-bottom-width:2px;border-left-width:2px;animation-delay:1.5s}
+.fx-corner.br{bottom:12px;right:12px;border-bottom-width:2px;border-right-width:2px}
+@keyframes fxBlink{0%,100%{opacity:.4}50%{opacity:1}}
+/* 图片背后的数据流边框（几何由JS按图片位置对齐） */
+.fx-frame{position:absolute;z-index:1;pointer-events:none;border:1px dashed rgba(26,156,98,.6);border-radius:4px;
+  background:repeating-linear-gradient(90deg,rgba(26,156,98,.10) 0 2px,transparent 2px 9px);
+  box-shadow:0 0 16px rgba(26,156,98,.18) inset;animation:fxFramePulse 3.6s ease-in-out infinite}
+@keyframes fxFramePulse{0%,100%{opacity:.55}50%{opacity:1}}
+#slideImg{position:relative;z-index:2}
+/* ===== 翻页转场：右侧滑入 / 镜头缩放 / 像素溶解（随机） ===== */
+.fx-pixels{position:absolute;z-index:5;pointer-events:none;display:grid;overflow:hidden;opacity:0}
+.fx-pixels.run{opacity:1}
+.fx-pixels i{display:block;background:linear-gradient(135deg,#eef4fb,#dce8f5);opacity:0}
+.fx-pixels.run i{animation:fxPixelIn .55s ease forwards}
+@keyframes fxPixelIn{from{opacity:1}to{opacity:0}}
+#slideImg.fx-slide{animation:fxSlide .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxSlide{0%{opacity:.25;transform:translateX(48px)}100%{opacity:1;transform:none}}
+#slideImg.fx-zoom{animation:fxZoom .62s cubic-bezier(.22,.78,.25,1)}
+@keyframes fxZoom{0%{opacity:.35;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+#slideImg.fx-pixel{animation:fxPixelBase .55s ease}
+@keyframes fxPixelBase{from{opacity:.6;filter:brightness(1.2)}to{opacity:1;filter:none}}
+/* 翻页绿色数据扫光 */
+.fx-sweep{position:absolute;inset:0;z-index:7;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(26,156,98,0) 46%,rgba(26,156,98,.26) 50%,rgba(26,156,98,0) 54%,transparent 60%);
+  transform:translateX(-130%);opacity:0}
+.fx-sweep.run{animation:fxSweep .95s ease-out}
+@keyframes fxSweep{0%{transform:translateX(-130%);opacity:.9}100%{transform:translateX(130%);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fx-scanline,.fx-corner,.fx-frame,.fx-sweep,.fx-pixels.run i,
+  #slideImg.fx-slide,#slideImg.fx-zoom,#slideImg.fx-pixel{animation:none!important}
+  .fx-pixels{display:none!important}}
+
+/* ===== GORGEOUS FX CSS END ===== */
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="dot"></span>
+    <span class="brand">MPLS-BGP点对点VPN</span>
+    <span class="tag">声画同步讲解</span>
+    <span class="copyright">© 广东交通职业技术学院 · 课程组</span>
+    <span class="spacer"></span>
+    <span class="counter"><b id="cur">1</b> / <span id="total">30</span></span>
+    <button id="btnVoice" title="语音开关（云扬男声）">🔊 语音</button>
+    <button id="btnReplay" title="重播本页">↺ 重播</button>
+    <button id="btnOutline" title="目录">目录</button>
+    <button id="btnFull" title="全屏 (F)">全屏</button>
+  </header>
+
+  <div class="main">
+    <main class="stage" id="stage">
+      <svg class="net-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="circuit" width="120" height="120" patternUnits="userSpaceOnUse">
+            <g fill="none" stroke="#5b8fd0" stroke-width="1" opacity="0.16">
+              <path d="M0 30 H40 L55 45 H90"/>
+              <path d="M120 80 H85 L70 95 H20"/>
+              <path d="M30 120 V95 L45 80 V55"/>
+              <path d="M95 0 V25 L80 40 V70"/>
+            </g>
+            <g fill="#5b8fd0" opacity="0.28">
+              <circle cx="90" cy="45" r="3"/><circle cx="20" cy="95" r="3"/>
+              <circle cx="45" cy="55" r="2.5"/><circle cx="80" cy="55" r="2.5"/>
+            </g>
+          </pattern>
+          <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#2f7fe0" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#2f7fe0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#2f7fe0" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1200" height="700" fill="url(#circuit)"/>
+        <g fill="none" stroke="#3f7fc4" stroke-width="1.2" opacity="0.3">
+          <path d="M60 560 L200 560 L260 500 L460 500" stroke-dasharray="5 5"/>
+          <path d="M1140 150 L1010 150 L950 210 L760 210" stroke-dasharray="5 5"/>
+          <path d="M120 120 L120 240 L200 320"/>
+          <path d="M1080 580 L1080 470 L1010 400"/>
+        </g>
+        <g opacity="0.5">
+          <circle cx="200" cy="560" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="460" cy="500" r="5" fill="#2f7fe0"/>
+          <circle cx="1010" cy="150" r="7" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="760" cy="210" r="5" fill="#2f7fe0"/>
+          <circle cx="120" cy="240" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+          <circle cx="1080" cy="470" r="5" fill="#fff" stroke="#3f7fc4" stroke-width="2"/>
+        </g>
+        <g opacity="0.13" transform="translate(1080,600) scale(2.6)">
+          <path d="M0 -10 L9 -6 V3 Q9 11 0 15 Q-9 11 -9 3 V-6 Z" fill="none" stroke="#1f4f8f" stroke-width="1.6"/>
+          <path d="M-3 0 L-0.5 3 L4 -3" fill="none" stroke="#1f4f8f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <rect class="flow-line" x="300" y="350" width="600" height="2" fill="url(#flow)" opacity="0.5"/>
+      </svg>
+      <div class="slide-wrap"><img id="slideImg" alt="幻灯片" draggable="false"></div>
+      <button class="nav prev" id="prev" aria-label="上一页">‹</button>
+      <button class="nav next" id="next" aria-label="下一页">›</button>
+      <div class="start-gate" id="startGate" title="点击开始讲解">
+        <div class="start-card">
+          <div class="start-play">▶</div>
+          <div class="h">点击开始讲解</div>
+          <div class="p">浏览器需一次点击才能启用语音<br>之后将自动逐句播放并同步动画</div>
+        </div>
+      </div>
+    </main>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="t">同步讲解词</div>
+        <div class="s">高亮句 = 当前正在讲，画面同步显现</div>
+      </div>
+      <div class="script" id="script"></div>
+    </aside>
+  </div>
+
+  <footer class="bottombar">
+    <button class="icon" id="playPause" title="播放/暂停">❚❚</button>
+    <div class="progress" id="progress" title="点击或拖动，精确定位本页讲解进度"><div class="bar" id="bar"></div></div>
+    <span class="hint" id="info"><span class="pulse"></span>本页第 1/1 句 · 第 1/30 页</span>
+  </footer>
+</div>
+
+<aside class="outline" id="outline" aria-label="幻灯片目录">
+  <div class="outline-head"><span>幻灯片目录</span><button id="closeOutline" aria-label="关闭">×</button></div>
+  <div class="thumbs" id="thumbs"></div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+
+const PAGES = [{"page":1,"title":"MPLS-BGP点对点VPN在企业中的应用与部署案例","frames":3,"last":"assets/frames/s001_f03.png","sentences":[{"index":0,"text":"各位同学大家好，我是广州腾科网络技术有限公司的吴嘉诚。今天我们学习《MPLS-BGP点对点VPN在企业中的应用与部署案例》。本知识点从实际组网故障出发，讲清 MPLS 标签转发、VPN 路由隔离和部署流程。","audio":"assets/audio_synced/n001_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":2,"title":"课程导览：从看懂现象到落地实践","frames":2,"last":"assets/frames/s002_f02.png","sentences":[{"index":0,"text":"本页给出该知识点的学习路径。看现象：分支互通异常，A 部门路由误入 B 部门；懂原理：MPLS 标签转发、LDP、标签栈与 PHP；懂架构：PE、P、CE、VRF、RD 与 RT 的作用；会部署：VRF、MP-BGP 邻居与 PE-CE 路由配置；能落地：制造总部与金融双中心案例复盘。","audio":"assets/audio_synced/n002_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"跟着这条路径，先建立整体框架，再进入各环节的图解与案例。","audio":"assets/audio_synced/n002_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":3,"title":"课程目录","frames":2,"last":"assets/frames/s003_f02.png","sentences":[{"index":0,"text":"本知识点共分8个部分：引例、原理、架构、部署、加固、制造案例、金融案例、总结。","audio":"assets/audio_synced/n003_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看企业真实场景，再理解协议和技术原理，随后分析攻击或部署要点，最后用制造、金融等行业案例复盘，落到可执行的加固清单。","audio":"assets/audio_synced/n003_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":4,"title":"引例 · 一次“分支互通却串路由”的故障","frames":2,"last":"assets/frames/s004_f02.png","sentences":[{"index":0,"text":"进入第1章：引例——一次“分支互通却串路由”的故障。现象 · 根因 · 风险点。","audio":"assets/audio_synced/n004_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看一家企业的组网故障。企业总部与新建工厂之间通过运营商 MPLS 专网互联，计划只让总部和工厂的业务网段互通，其他部门保持隔离。","audio":"assets/audio_synced/n004_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":5,"title":"一次“分支互通却串路由”的故障","frames":8,"last":"assets/frames/s005_f08.png","sentences":[{"index":0,"text":"先看一家企业的组网故障。企业总部与新建工厂之间通过运营商 MPLS 专网互联，计划只让总部和工厂的业务网段互通，其他部门保持隔离。上线后不久，工厂侧反馈部分终端可以访问总部办公系统，却无法访问生产系统；更严重的是，总部另一个部门的网段也出现在了工厂的 VRF 路由表里。管理员查看 PE 设备的 VRF 路由表，发现工厂 VRF 中多出八条不属于本 VPN 的网段，而这些网段的 Route Target 属性与工厂 VRF 的导入策略部分重叠。","audio":"assets/audio_synced/n005_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":6,"title":"一次“分支互通却串路由”的故障","frames":3,"last":"assets/frames/s006_f03.png","sentences":[{"index":0,"text":"继续排查发现，新工厂的 VRF 在配置时为了图省事，导出 RT 使用了通配值，导入 RT 也没有精确匹配，导致相邻业务域的 VPN 路由被一并导入。虽然这次只是路由表串扰，尚未造成数据泄露，但已经说明：MPLS VPN 的隔离不是靠物理链路，而是靠 VRF、RD 和 RT 的精确配置。这类问题如果不及时发现，可能导致部门之间越权访问、路由环路或流量绕行。要理解原因，我们需要先弄清楚 MPLS 和 BGP 各自承担什么职责。","audio":"assets/audio_synced/n006_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":7,"title":"原理 · MPLS 标签转发与 LDP 机制","frames":2,"last":"assets/frames/s007_f02.png","sentences":[{"index":0,"text":"进入第2章：原理——MPLS 标签转发与 LDP 机制。标签交换 · 标签栈 · PHP。","audio":"assets/audio_synced/n007_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"先看 MPLS 的转发机制。传统 IP 网络每台路由器都要查路由表，逐跳做最长匹配；MPLS 则给报文打上短标签，中间路由器只根据标签转发。","audio":"assets/audio_synced/n007_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":8,"title":"MPLS 标签转发与 LDP 机制","frames":5,"last":"assets/frames/s008_f05.png","sentences":[{"index":0,"text":"先看 MPLS 的转发机制。传统 IP 网络每台路由器都要查路由表，逐跳做最长匹配；MPLS 则给报文打上短标签，中间路由器只根据标签转发。在 MPLS VPN 中，PE 设备负责连接客户网络，它会给客户流量压入两层标签：外层标签用于把报文送到目的 PE，内层标签用于区分目的 VRF。核心的 P 设备只负责标签交换，不感知客户路由。它根据外层标签把报文沿着标签交换路径转发到目的 PE，最后在目的 PE 弹出标签并交付客户。标签交换路径通常由 LDP 建立。LDP 会为 IGP 路由分配标签，在 PE 之间建立标签隧道，为后续 VPN 流量提供转发通道。","audio":"assets/audio_synced/n008_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":9,"title":"MPLS 标签转发与 LDP 机制","frames":4,"last":"assets/frames/s009_f04.png","sentences":[{"index":0,"text":"为了减少倒数第二跳的标签查找负担，MPLS 还使用 PHP，也就是倒数第二跳弹出。倒数第二台路由器把外层标签弹出，最后一跳直接按 IP 或内层标签交付。MPLS 负责转发平面，而 VPN 路由的发布和隔离由 BGP 扩展实现。两者分工明确，缺一不可。如果底层 IGP 不通、LDP 没有建立 LSP，或者 PE 之间缺少 MP-BGP 邻居，VPN 业务就无法正常建立。因此部署时要按顺序逐层检查。","audio":"assets/audio_synced/n009_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":10,"title":"架构 · BGP/MPLS VPN 架构与角色","frames":2,"last":"assets/frames/s010_f02.png","sentences":[{"index":0,"text":"进入第3章：架构——BGP/MPLS VPN 架构与角色。PE · P · CE · VRF · RD · RT。","audio":"assets/audio_synced/n010_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"再看 BGP/MPLS VPN 的架构。一个典型的 VPN 由 CE、PE 和 P 三类设备组成：CE 是客户侧设备，PE 是运营商边缘设备，P 是运营商核心设备。","audio":"assets/audio_synced/n010_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":11,"title":"BGP/MPLS VPN 架构与角色","frames":5,"last":"assets/frames/s011_f05.png","sentences":[{"index":0,"text":"再看 BGP/MPLS VPN 的架构。一个典型的 VPN 由 CE、PE 和 P 三类设备组成：CE 是客户侧设备，PE 是运营商边缘设备，P 是运营商核心设备。CE 设备把客户侧路由通过静态路由、OSPF 或 BGP 发布给 PE。PE 再把客户路由放入对应的 VRF，并转换为 VPNv4 路由，通过 MP-BGP 发给其他 PE。VPNv4 路由包含两个关键属性：RD 和 RT。RD 是路由区分符，用来把不同 VRF 中相同的 IP 前缀区分开，避免地址重叠造成冲突。RT 是路由目标，用来控制路由的导入和导出。PE 把自己 VRF 路由导出时携带一个或多个 Export RT，接收方只导入与本地 Import RT 匹配的路…","audio":"assets/audio_synced/n011_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":12,"title":"BGP/MPLS VPN 架构与角色","frames":3,"last":"assets/frames/s012_f03.png","sentences":[{"index":0,"text":"VRF 是 PE 上的虚拟路由转发表。每个 VRF 有独立的路由表、接口和路由协议实例，彼此隔离，就像一台独立的虚拟路由器。PE 与 CE 之间可以运行静态路由、OSPF 或 BGP。选择哪种协议，取决于客户网络规模和运维习惯，但都要在 VRF 内运行，并做好路由过滤。此外，PE 之间通过 MP-BGP 交换 VPNv4 路由，必须确认邻居能力协商成功，并且路由的下一跳和标签正确，否则流量无法正确封装转发。理解了这些组件，再看前面的故障就很清楚：RD 只是避免冲突，真正决定路由能否进入 VRF 的是 RT，而错误的 RT 配置让不该互通的路由进入了工厂 VRF。","audio":"assets/audio_synced/n012_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":13,"title":"部署 · 点对点 MPLS-BGP VPN 部署流程","frames":2,"last":"assets/frames/s013_f02.png","sentences":[{"index":0,"text":"进入第4章：部署——点对点 MPLS-BGP VPN 部署流程。VRF · MP-BGP · PE-CE 路由。","audio":"assets/audio_synced/n013_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看一个规范的点对点 MPLS-BGP VPN 部署流程。第一步，规划 VRF、RD 和 RT。按业务域划分 VRF，为每个 VRF 分配唯一的 RD。","audio":"assets/audio_synced/n013_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":14,"title":"点对点 MPLS-BGP VPN 部署流程","frames":8,"last":"assets/frames/s014_f08.png","sentences":[{"index":0,"text":"下面看一个规范的点对点 MPLS-BGP VPN 部署流程。第一步，规划 VRF、RD 和 RT。按业务域划分 VRF，为每个 VRF 分配唯一的 RD。第二步，配置核心网络的 IGP 和 LDP。先保证 PE 之间的 Loopback 地址通过 IGP 可达，再检查 LDP 邻居和标签交换路径是否建立。第三步，在 PE 上创建 VRF，把连接客户的接口绑定到对应 VRF，并配置导入导出 RT。要确保两个站点的 RT 成对匹配，不会误匹配其他 VPN。第四步，配置 PE 之间的 MP-BGP 邻居，启用 VPNv4 地址族，并使用 Loopback 地址建立邻居。必要时配置 BGP 认证和路由策略。","audio":"assets/audio_synced/n014_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":15,"title":"点对点 MPLS-BGP VPN 部署流程","frames":3,"last":"assets/frames/s015_f03.png","sentences":[{"index":0,"text":"第五步，配置 PE 与 CE 之间的路由。可以使用静态路由、OSPF 或 BGP，把客户网段引入 VRF，并在 PE 上设置前缀过滤，只接收规划网段。第六步，进行业务验证。检查 VRF 路由表、VPNv4 路由表、标签转发表，确认两端业务网段可以互通，同时验证其他 VRF 路由不会出现在本 VRF 中。最后，把配置和验证结果归档，纳入变更管理。后续新增站点或调整网段时，必须重新核对 RD、RT 和前缀过滤，避免破坏现有隔离。","audio":"assets/audio_synced/n015_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3}]},{"page":16,"title":"加固 · 路由隔离与 VPN 安全加固","frames":2,"last":"assets/frames/s016_f02.png","sentences":[{"index":0,"text":"进入第5章：加固——路由隔离与 VPN 安全加固。RT 治理 · 认证 · 前缀过滤。","audio":"assets/audio_synced/n016_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"在安全加固方面，首先要管住 RT。RT 配置应遵循最小授权原则，导入导出精确匹配，禁止使用范围过宽的通配值，变更前要评估影响范围。","audio":"assets/audio_synced/n016_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":17,"title":"路由隔离与 VPN 安全加固","frames":4,"last":"assets/frames/s017_f04.png","sentences":[{"index":0,"text":"在安全加固方面，首先要管住 RT。RT 配置应遵循最小授权原则，导入导出精确匹配，禁止使用范围过宽的通配值，变更前要评估影响范围。其次，要保护 MP-BGP 邻居。使用 Loopback 建立邻居，配置 BGP 认证，限制邻居源地址，必要时设置 TTL 安全检测，防止伪造 BGP 报文。第三，要做好路由过滤和数量限制。PE 上配置前缀过滤，只接收规划网段；设置最大前缀数量，防止异常路由灌满 VRF 路由表。","audio":"assets/audio_synced/n017_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":18,"title":"路由隔离与 VPN 安全加固","frames":5,"last":"assets/frames/s018_f05.png","sentences":[{"index":0,"text":"第四，PE 与 CE 之间也要启用认证并控制路由来源。对于使用 OSPF 或 BGP 的客户侧，要防止非法邻居注入路由，必要时配置路由汇总。第五，建立监控与审计。监测 VPNv4 路由数量、VRF 路由变化、MP-BGP 邻居状态和标签路径状态，对异常增删和邻居震荡设置告警。第六，做好应急隔离预案。一旦发现路由串扰，应能够快速撤销相关 RT、关闭异常接口或调整导入策略，并保留配置和日志用于复盘。","audio":"assets/audio_synced/n018_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":19,"title":"制造案例 · 案例一：制造总部与工厂互通","frames":2,"last":"assets/frames/s019_f02.png","sentences":[{"index":0,"text":"进入第6章：制造案例——案例一：制造总部与工厂互通。规划 · 部署 · 验证 · 运维。","audio":"assets/audio_synced/n019_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"下面看一个匿名化的制造企业案例。企业总部与新建工厂通过运营商 MPLS 专网互联，总部有办公、生产和财务三个业务域，工厂只需要访问生产和办公。","audio":"assets/audio_synced/n019_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":20,"title":"案例一：制造总部与工厂互通","frames":8,"last":"assets/frames/s020_f08.png","sentences":[{"index":0,"text":"下面看一个匿名化的制造企业案例。企业总部与新建工厂通过运营商 MPLS 专网互联，总部有办公、生产和财务三个业务域，工厂只需要访问生产和办公。项目组为总部和工厂分别规划 VRF，为生产、办公、财务分别分配独立 RT。工厂 VRF 只导入总部生产和办公的 RT，导出自己的生产与办公 RT。部署时先配置核心 IGP 与 LDP，再建立 PE 间 MP-BGP 邻居，随后配置 PE-CE 路由。每完成一步，都通过命令检查底层连通、标签路径和 VPNv4 路由。","audio":"assets/audio_synced/n020_s00.mp3","fromFrame":1,"toFrame":8,"targetFrame":8}]},{"page":21,"title":"案例一：制造总部与工厂互通","frames":5,"last":"assets/frames/s021_f05.png","sentences":[{"index":0,"text":"上线验证包括三项：总部与工厂业务网段互通、工厂无法访问财务网段、主备 PE 切换后业务保持正常。测试全部通过后，项目组归档了配置与验证记录。上线后，企业又新增了两个工厂站点，通过新增 VRF 和精确 RT 逐点接入，没有影响原有业务的隔离。运维团队定期比对 RT 配置和 VPNv4 路由数量。这个案例说明，MPLS-BGP VPN 的部署不是把 VRF 建起来就行，RD、RT、MP-BGP 邻居和 PE-CE 路由必须统一规划、逐项验证。","audio":"assets/audio_synced/n021_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":22,"title":"金融案例 · 案例二：金融双中心专线互联","frames":2,"last":"assets/frames/s022_f02.png","sentences":[{"index":0,"text":"进入第7章：金融案例——案例二：金融双中心专线互联。严格隔离 · 冗余 · 审计。","audio":"assets/audio_synced/n022_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"第二个案例来自一家金融机构的双中心互联。主中心与灾备中心通过运营商 MPLS VPN 互联，要求业务网段可控互通，管理网严格隔离。","audio":"assets/audio_synced/n022_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]},{"page":23,"title":"案例二：金融双中心专线互联","frames":4,"last":"assets/frames/s023_f04.png","sentences":[{"index":0,"text":"第二个案例来自一家金融机构的双中心互联。主中心与灾备中心通过运营商 MPLS VPN 互联，要求业务网段可控互通，管理网严格隔离。项目采用两条不同运营商的 MPLS 链路作为主备，两个中心分别部署 PE 接入，主链路配置主用 RT，备用链路配置相同的隔离策略和前缀过滤。为了防止路由串扰，项目组把生产、管理、测试分别放入独立 VRF，管理 VRF 的 RT 只在主备中心之间互相导入，不允许其他站点匹配。","audio":"assets/audio_synced/n023_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4}]},{"page":24,"title":"案例二：金融双中心专线互联","frames":5,"last":"assets/frames/s024_f05.png","sentences":[{"index":0,"text":"上线前，团队模拟了 RT 误配、非法前缀注入和主链路中断三种场景。测试确认隔离策略能阻止异常路由进入，主备切换后业务保持连通。上线后，双中心路由表保持稳定，生产与管理流量严格分离，所有配置变更都经过双人复核并留存审计记录。项目顺利通过了合规验收。","audio":"assets/audio_synced/n024_s00.mp3","fromFrame":1,"toFrame":5,"targetFrame":5}]},{"page":25,"title":"课程总结：部署清单“五个一”","frames":6,"last":"assets/frames/s025_f06.png","sentences":[{"index":0,"text":"本章做课程总结，给出可带走的加固清单：一份 VRF 规划：按业务域划分 VRF，明确接口与 RD 规划；一张 RT 对照表：每个站点的导入导出 RT 成对管理；一组 MP-BGP 邻居：PE 间 VPNv4 邻居与认证配置；一套 PE-CE 路由策略：静态或动态路由配前缀过滤；一套验证与审计：连通、隔离、标签与路由变化监控。","audio":"assets/audio_synced/n025_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"一业务一 VRF  ·  RT 最小授权  ·  MP-BGP 认证  ·  前缀过滤  ·  验证审计。","audio":"assets/audio_synced/n025_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4},{"index":2,"text":"请把这份清单对照自己的网络逐项核对，形成可执行的整改计划。","audio":"assets/audio_synced/n025_s02.mp3","fromFrame":4,"toFrame":6,"targetFrame":6}]},{"page":26,"title":"知识地图：一图贯穿本课","frames":8,"last":"assets/frames/s026_f08.png","sentences":[{"index":0,"text":"这张知识地图把整门课串起来：引例 → 原理 → 架构 → 部署 → 加固 → 制造案例 → 金融案例 → 总结。","audio":"assets/audio_synced/n026_s00.mp3","fromFrame":1,"toFrame":4,"targetFrame":4},{"index":1,"text":"复习时可以先看这张图，尝试用自己的话复述各环节的核心问题、方法和案例结论；能讲清楚这条主线，就说明本知识点内容真正掌握了。","audio":"assets/audio_synced/n026_s01.mp3","fromFrame":4,"toFrame":8,"targetFrame":8}]},{"page":27,"title":"关键术语速记","frames":4,"last":"assets/frames/s027_f04.png","sentences":[{"index":0,"text":"这一页快速回顾本知识点的核心术语：MPLS-BGP VPN：基于 MPLS 转发平面和 MP-BGP 控制平面的三层 VPN 技术，可在共享网络上为企业不同站点提供隔离…；点对点 VPN：只连接两个指定站点的三层 VPN。通过 VRF 和 RT 控制，只让这两个站点的路由互相导入，实现受控互通。；路由串扰：原本应相互隔离的 VRF 之间发生路由泄露或错误导入，导致一个业务域可以看到另一个业务域的路由，破坏隔离边界。；Route Target：BGP 扩展团体属性，用于控制 VPN 路由的导入和导出。配置不精确时，可能导致路由进入错误的 VRF。。","audio":"assets/audio_synced/n027_s00.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":1,"text":"这些概念在后面配置与排障中会反复出现，建议结合图解记忆，而不是死背定义。","audio":"assets/audio_synced/n027_s01.mp3","fromFrame":2,"toFrame":4,"targetFrame":4}]},{"page":28,"title":"互动思考：把知识带回你的网络","frames":3,"last":"assets/frames/s028_f03.png","sentences":[{"index":0,"text":"进入互动思考环节。","audio":"assets/audio_synced/n028_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"问题一：在「引例」场景中，你会先观察哪三个异常信号？。建议请学员结合自己的网络先给出观察指标。","audio":"assets/audio_synced/n028_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2},{"index":2,"text":"问题二：「原理」的原理中，哪一个环节最容易被忽视？。引导学员回到协议原理和流量路径。","audio":"assets/audio_synced/n028_s02.mp3","fromFrame":2,"toFrame":2,"targetFrame":2},{"index":3,"text":"问题三：如果要把「金融案例」的做法迁移到你的网络，第一步做什么？。强调先盘点、再验证、后变更。","audio":"assets/audio_synced/n028_s03.mp3","fromFrame":2,"toFrame":3,"targetFrame":3}]},{"page":29,"title":"本节要点回顾","frames":6,"last":"assets/frames/s029_f06.png","sentences":[{"index":0,"text":"最后用五句话回顾本知识点：一份 VRF 规划；一张 RT 对照表；一组 MP-BGP 邻居；一套 PE-CE 路由策略；一套验证与审计。","audio":"assets/audio_synced/n029_s00.mp3","fromFrame":1,"toFrame":3,"targetFrame":3},{"index":1,"text":"如果这五点都能用自己的话讲清楚，并对应到具体配置或排查动作，本知识点的学习目标就达到了。","audio":"assets/audio_synced/n029_s01.mp3","fromFrame":3,"toFrame":6,"targetFrame":6}]},{"page":30,"title":"谢谢观看 · MPLS-BGP点对点VPN在企业中的应用与部署案例","frames":2,"last":"assets/frames/s030_f02.png","sentences":[{"index":0,"text":"本知识点到这里就结束了。感谢大家观看，课后请结合配套视频复习，并完成思考题与实操练习。","audio":"assets/audio_synced/n030_s00.mp3","fromFrame":1,"toFrame":1,"targetFrame":1},{"index":1,"text":"如果在学习或项目落地中遇到问题，欢迎课后交流。","audio":"assets/audio_synced/n030_s01.mp3","fromFrame":1,"toFrame":2,"targetFrame":2}]}];
+const N = PAGES.length;
+let cur=1, sentIdx=0, voiceOn=true, paused=false, advancing=false, started=false;
+let rafId=0, timer=0, frameImgs=[], lastShown=-1, segStart=0, segDur=0, pauseAt=0, seekSub=0;
+let dragging=false;
+const $ = id => document.getElementById(id);
+const img=$('slideImg'), audio=$('audio');
+function A(path){return path}
+function page(){return PAGES[cur-1]}
+function sents(){return page().sentences}
+function staticSrc(p){return PAGES[p-1].last}
+function frameSrc(p,f){return A(`assets/frames/s${String(p).padStart(3,'0')}_f${String(f).padStart(2,'0')}.png`)}
+function preloadFrames(){
+  frameImgs=[];
+  const nf=page().frames;
+  for(let f=1;f<=nf;f++){
+    const im=new Image(); im.src=frameSrc(cur,f); frameImgs.push(im);
+  }
+  lastShown=-1;
+}
+function showFrame(f){
+  const nf=page().frames;
+  f=Math.max(1,Math.min(nf,f));
+  if(f===lastShown) return;
+  lastShown=f;
+  if(frameImgs[f-1] && frameImgs[f-1].complete) img.src=frameImgs[f-1].src;
+  else img.src=frameSrc(cur,f);
+  img.alt=`第${cur}页 动画第${f}/${nf}帧`;
+}
+// 文字比对应语音提前约 1.4 秒显现（最多提前当前句时长的 30%）
+function leadRatio(durMs){
+  if(!durMs || !isFinite(durMs) || durMs<=0) return 0.2;
+  return Math.min(0.30, 1400/durMs);
+}
+function frameFor(r){
+  const s=sents()[sentIdx];
+  if(!s) return page().frames;
+  const from=s.fromFrame, to=s.toFrame;
+  if(from>=to) return to;
+  return Math.min(to, from+Math.floor((to-from+1)*Math.max(0,Math.min(1,r))));
+}
+function updateInfo(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  $('info').innerHTML=`<span class="pulse"></span>本页第 ${sentIdx+1}/${ss.length} 句 · 第 ${cur}/${N} 页 · 帧 ${s.toFrame}/${page().frames}`;
+}
+function setBar(frac){ $('bar').style.width=(Math.max(0,Math.min(1,frac))*100).toFixed(2)+'%'; }
+function pageFrac(r){ return (sentIdx+(r||0))/Math.max(1,sents().length); }
+function previewPage(frac){
+  const ss=sents(), i=Math.min(ss.length-1,Math.max(0,Math.floor(frac*ss.length)));
+  setBar(frac);
+  $('info').innerHTML=`<span class="pulse"></span>定位至本页第 ${i+1}/${ss.length} 句（松开跳转）`;
+}
+function seekPage(frac){
+  const ss=sents(), pos=Math.max(0,Math.min(1,frac))*ss.length;
+  const i=Math.min(ss.length-1,Math.floor(pos));
+  const sub=pos-i;
+  if(!started) startExperience();
+  stopAll();
+  sentIdx=i; seekSub=sub; paused=false; pauseAt=0; $('playPause').textContent='❚❚';
+  setBar(Math.max(0,Math.min(1,frac)));
+  playSentence();
+}
+function markCues(){
+  document.querySelectorAll('.cue').forEach((el,i)=>{
+    el.classList.toggle('active',i===sentIdx);
+    el.classList.toggle('done',i<sentIdx);
+  });
+  const act=document.querySelector('.cue.active');
+  if(act) act.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function cancelLoop(){ if(rafId){ cancelAnimationFrame(rafId); rafId=0; } if(timer){ clearTimeout(timer); timer=0; } }
+function stopAll(){ advancing=false; cancelLoop(); audio.pause(); seekSub=0; }
+function hideGate(){
+  const g=$('startGate');
+  if(g) g.classList.add('hide');
+  started=true;
+}
+function runClock(){
+  const ss=sents(), s=ss[sentIdx];
+  if(!s) return;
+  const dur=Math.max(2600, s.text.length*230);
+  segDur=dur; segStart=performance.now()-seekSub*dur; seekSub=0;
+  function tick(t){
+    if(!advancing) return;
+    const r=Math.min(1,(t-segStart)/dur);
+    const rText=Math.min(1, r + leadRatio(dur));
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    if(r<1) rafId=requestAnimationFrame(tick);
+    else { advancing=false; showFrame(s.toFrame); sentIdx++; if(!paused) playSentence(); }
+  }
+  rafId=requestAnimationFrame(tick);
+}
+function playSentence(){
+  const ss=sents();
+  if(sentIdx>=ss.length){
+    if(cur<N){
+      const donePage=cur;
+      $('info').innerHTML='<span class="pulse"></span>本页完成，即将播放下一页…';
+      timer=setTimeout(()=>{ if(cur===donePage && started && !paused && sentIdx>=sents().length) go(cur+1); }, 900);
+      return;
+    }
+    $('info').innerHTML='<span class="pulse"></span>全部讲解完成';
+    return;
+  }
+  const s=ss[sentIdx];
+  advancing=true;
+  cancelLoop();
+  showFrame(frameFor(leadRatio(0)));
+  updateInfo(); markCues();
+  segStart=performance.now();
+  const useClock = started && !voiceOn;
+  if(useClock || !s.audio){ runClock(); return; }
+
+  audio.pause();
+  audio.src=A(s.audio);
+  audio.currentTime=0;
+  audio.onended=()=>{
+    if(!advancing) return;
+    cancelLoop();
+    showFrame(s.toFrame);
+    advancing=false;
+    sentIdx++;
+    if(!paused) playSentence();
+  };
+  audio.onerror=()=>{ if(advancing) runClock(); };
+  function loop(){
+    if(!advancing) return;
+    let r=0, rText=0;
+    if(audio.duration && isFinite(audio.duration) && audio.duration>0){
+      r=Math.min(1,audio.currentTime/audio.duration);
+      rText=Math.min(1, r + leadRatio(audio.duration*1000));
+    }
+    showFrame(frameFor(rText));
+    setBar(pageFrac(r));
+    rafId=requestAnimationFrame(loop);
+  }
+  const play=()=>{
+    cancelLoop();
+    if(seekSub>0){
+      try{ if(audio.duration&&isFinite(audio.duration)) audio.currentTime=Math.max(0,Math.min(audio.duration-0.02,seekSub*audio.duration)); }catch(e){}
+      seekSub=0;
+    }else if(pauseAt>0){
+      try{ audio.currentTime=Math.min(pauseAt, Math.max(0,(audio.duration||pauseAt)-0.02)); }catch(e){}
+      pauseAt=0;
+    }
+    rafId=requestAnimationFrame(loop);
+    audio.play().catch(()=>{});
+  };
+  if(audio.readyState>=2) play();
+  else audio.oncanplay=play;
+}
+function startExperience(){
+  hideGate();
+  try{
+    const s=sents()[0];
+    if(s&&s.audio){ audio.src=A(s.audio); audio.currentTime=0; const p=audio.play(); if(p&&p.then) p.catch(()=>{}); }
+  }catch(e){}
+  paused=false; $('playPause').textContent='❚❚';
+  playSentence();
+}
+function renderPage(newPage){
+  stopAll();
+  if(newPage){
+    sentIdx=0;
+    $('cur').textContent=cur;
+    $('prev').disabled=cur===1; $('next').disabled=cur===N;
+    document.title=`[${cur}/${N}] ${page().title} · 声画同步讲解版`;
+    buildScript();
+    document.querySelectorAll('.thumb').forEach((el,i)=>el.classList.toggle('active',i+1===cur));
+    const act=document.querySelector('.thumb.active'); if(act) act.scrollIntoView({block:'nearest'});
+    try{ history.replaceState(null,'','#'+cur); }catch(e){}
+  }
+  preloadFrames();
+  if(!started){ showFrame(1); setBar(0); updateInfo(); return; }
+  if(!paused) playSentence();
+}
+function buildScript(){
+  const box=$('script'); box.innerHTML='';
+  sents().forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='cue'; d.dataset.i=i;
+    d.innerHTML=`<div class="n">${i+1}</div><div class="x">${s.text}</div>`;
+    d.addEventListener('click',()=>{ stopAll(); sentIdx=i; playSentence(); });
+    box.appendChild(d);
+  });
+  markCues();
+}
+function go(i){i=Math.max(1,Math.min(N,i)); if(i===cur)return; cur=i; renderPage(true)}
+function next(){go(cur+1)}
+function prev(){go(cur-1)}
+function replay(){
+  if(!started){ startExperience(); return; }
+  stopAll();sentIdx=0;paused=false;pauseAt=0;$('playPause').textContent='❚❚';renderPage(false);
+}
+function togglePause(){
+  paused=!paused;
+  $('playPause').textContent=paused?'▶':'❚❚';
+  if(paused){
+    pauseAt = (audio && isFinite(audio.currentTime)) ? audio.currentTime : 0;
+    stopAll();
+    $('info').innerHTML='⏸ 已暂停';
+  }else{
+    playSentence();
+  }
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  $('btnVoice').classList.toggle('on',voiceOn);
+  replay();
+}
+
+const thumbs=$('thumbs');
+PAGES.forEach((p,i)=>{
+  const d=document.createElement('div'); d.className='thumb';
+  d.innerHTML=`<span class="num">${i+1}</span><img loading="lazy" src="${staticSrc(i+1)}" alt=""><div class="ttl">${p.title}</div>`;
+  d.addEventListener('click',()=>{go(i+1);toggleOutline(false)});
+  thumbs.appendChild(d);
+});
+
+$('startGate').addEventListener('click',startExperience);
+$('prev').addEventListener('click',()=>{ if(!started) startExperience(); prev(); });
+$('next').addEventListener('click',()=>{ if(!started) startExperience(); next(); });
+$('playPause').addEventListener('click',()=>{ if(!started){ startExperience(); return; } togglePause(); });
+$('btnReplay').addEventListener('click',replay);
+$('btnVoice').addEventListener('click',toggleVoice);
+$('btnOutline').addEventListener('click',()=>toggleOutline());
+$('closeOutline').addEventListener('click',()=>toggleOutline(false));
+$('btnFull').addEventListener('click',toggleFull);
+function fracOf(e){
+  const r=$('progress').getBoundingClientRect();
+  return Math.max(0,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)));
+}
+$('progress').addEventListener('pointerdown',e=>{
+  dragging=true;
+  try{ $('progress').setPointerCapture(e.pointerId); }catch(err){}
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  previewPage(fracOf(e));
+});
+$('progress').addEventListener('pointerup',e=>{
+  if(!dragging) return;
+  dragging=false;
+  try{ $('progress').releasePointerCapture(e.pointerId); }catch(err){}
+  seekPage(fracOf(e));
+});
+$('progress').addEventListener('pointercancel',()=>{ dragging=false; });
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect();
+  if(e.clientX-r.left<r.width*0.28)prev(); else if(e.clientX-r.right>-r.width*0.28)next();
+});
+document.addEventListener('keydown',e=>{
+  if(!started && ['ArrowRight','ArrowLeft','PageDown','PageUp',' ','Home','End','r','R','v','V'].includes(e.key)){
+    e.preventDefault(); startExperience(); return;
+  }
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();next()}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev()}
+  else if(e.key===' '){e.preventDefault();togglePause()}
+  else if(e.key==='Home'){e.preventDefault();go(1)}
+  else if(e.key==='End'){e.preventDefault();go(N)}
+  else if(e.key==='f'||e.key==='F'){toggleFull()}
+  else if(e.key==='v'||e.key==='V'){toggleVoice()}
+  else if(e.key==='r'||e.key==='R'){replay()}
+  else if(e.key==='Escape'){toggleOutline(false)}
+});
+let wl=false;
+$('stage').addEventListener('wheel',e=>{if(wl||Math.abs(e.deltaY)<12)return;wl=true;setTimeout(()=>wl=false,400);e.deltaY>0?next():prev()},{passive:true});
+let tx=0,ty=0;
+$('stage').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('stage').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev()}},{passive:true});
+function toggleOutline(force){
+  const o=$('outline');
+  const open=(typeof force==='boolean')?force:!o.classList.contains('open');
+  o.classList.toggle('open',open);$('btnOutline').classList.toggle('on',open);
+}
+function toggleFull(){
+  if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
+  else{document.exitFullscreen&&document.exitFullscreen()}
+}
+$('total').textContent=N;
+$('btnVoice').classList.add('on');
+const hash=parseInt((location.hash||'').replace('#',''),10);
+if(hash>=1&&hash<=N) cur=hash;
+renderPage(true);
+
+
+/* ===== GORGEOUS FX JS START ===== */
+/* ===== 矩阵代码雨动效引擎 JS ===== */
+(function(){
+  var stage=document.querySelector('.stage');
+  if(!stage) return;
+
+  /* 1. 氛围层：矩阵数字雨（青绿低透明，浅色背景友好）+ 扫描线 */
+  var atm=document.createElement('div');
+  atm.className='fx-atmosphere';
+  atm.innerHTML='<canvas class="fx-canvas"></canvas><div class="fx-scanline"></div>';
+  stage.insertBefore(atm, stage.firstChild);
+  var cv=atm.querySelector('.fx-canvas'), ctx=cv.getContext('2d');
+  var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),cols=[],raf=0;
+  var CHARS='010101010101100110100101101001011010010110100123456789';
+  var FS=21, GAP=26;
+  function sizeCanvas(){
+    var r=stage.getBoundingClientRect();
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=W*dpr; cv.height=H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    var n=Math.ceil(W/GAP);
+    cols=[];
+    for(var i=0;i<n;i++) cols.push({
+      y:-Math.random()*H,
+      sp:0.5+Math.random()*1.1,
+      len:5+Math.floor(Math.random()*9)
+    });
+  }
+  function drawRain(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font=FS+'px monospace'; ctx.textBaseline='top';
+    for(var i=0;i<cols.length;i++){
+      var c=cols[i], x=i*GAP;
+      for(var k=0;k<c.len;k++){
+        var y=c.y-k*FS;
+        if(y<-FS||y>H) continue;
+        var a=k===0?0.42:(0.30*(1-k/c.len));
+        ctx.fillStyle='rgba(16,132,84,'+a.toFixed(3)+')';
+        var ch=CHARS.charAt((i*13+k*7+Math.floor(c.y/FS))%CHARS.length);
+        ctx.fillText(ch,x,y);
+      }
+      c.y+=c.sp;
+      if(c.y-c.len*FS>H) c.y=-Math.random()*160;
+    }
+    raf=requestAnimationFrame(drawRain);
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sizeCanvas();
+  if(!reduce) raf=requestAnimationFrame(drawRain);
+
+  /* 2. 终端方括号角标 */
+  ['tl','tr','bl','br'].forEach(function(c){
+    var d=document.createElement('div'); d.className='fx-corner '+c; stage.appendChild(d);
+  });
+
+  /* 3. 图片背后的数据流边框，几何随图片对齐（挂到 stage，坐标相对 stage） */
+  var frame=document.createElement('div'); frame.className='fx-frame';
+  stage.appendChild(frame);
+  function alignFrame(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    frame.style.left=(ir.left-sr.left-8)+'px';
+    frame.style.top=(ir.top-sr.top-8)+'px';
+    frame.style.width=(ir.width+16)+'px';
+    frame.style.height=(ir.height+16)+'px';
+  }
+  function realignAll(){ alignFrame(); try{ if(typeof alignFlow==='function') alignFlow(); }catch(e){} }
+  alignFrame();
+  window.addEventListener('resize',function(){ sizeCanvas(); realignAll(); });
+
+  /* 4. 翻页数据扫光层 */
+  var sweep=document.createElement('div'); sweep.className='fx-sweep';
+  stage.appendChild(sweep);
+
+  /* 5. 翻页像素溶解层：网格覆盖新页，逐格淡出露出 */
+  var pixels=document.createElement('div'); pixels.className='fx-pixels';
+  stage.appendChild(pixels);
+  var COLS=16, ROWS=9;
+  (function buildPixels(){
+    var frag=document.createDocumentFragment();
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=document.createElement('i');
+      cell.style.animationDelay=((r*COLS+c)*0.010+Math.random()*0.10).toFixed(3)+'s';
+      frag.appendChild(cell);
+    }
+    pixels.appendChild(frag);
+  })();
+  function alignPixels(){
+    var img=document.getElementById('slideImg');
+    if(!img) return;
+    var ir=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    if(!ir.width) return;
+    pixels.style.left=(ir.left-sr.left)+'px';
+    pixels.style.top=(ir.top-sr.top)+'px';
+    pixels.style.width=ir.width+'px';
+    pixels.style.height=ir.height+'px';
+    pixels.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+    pixels.style.gridTemplateRows='repeat('+ROWS+',1fr)';
+  }
+  function realignAll2(){ alignPixels(); realignAll(); }
+  window.addEventListener('resize',function(){ realignAll2(); });
+
+  /* 6. 翻页入场：三种转场随机（右侧滑入 / 镜头缩放 / 像素溶解） */
+  var img=document.getElementById('slideImg');
+  var KINDS=['slide','zoom','pixel'];
+  var prevKind=-1;
+  function pickKind(){
+    var i=Math.floor(Math.random()*KINDS.length);
+    if(i===prevKind) i=(i+1)%KINDS.length; // 避免连续两次相同
+    prevKind=i;
+    return KINDS[i];
+  }
+  function fxPageEnter(){
+    if(!img) return;
+    var kind=pickKind();
+    img.classList.remove('fx-slide','fx-zoom','fx-pixel');
+    void img.offsetWidth;
+    if(kind==='pixel'){
+      alignPixels();
+      pixels.classList.remove('run'); void pixels.offsetWidth; pixels.classList.add('run');
+    }else{
+      pixels.classList.remove('run');
+    }
+    img.classList.add('fx-'+kind);
+    sweep.classList.remove('run'); void sweep.offsetWidth; sweep.classList.add('run');
+    setTimeout(realignAll2,40);
+    setTimeout(realignAll2,900); // 转场结束后重新对齐
+  }
+  // 包装 go：在原有包装之后执行，兼容所有翻页来源
+  if(typeof go==='function'){
+    var _g=go;
+    go=function(p){ _g(p); fxPageEnter(); };
+  }
+  // 首次开始讲解也触发一次入场：hook hideGate（被所有启动入口动态调用）
+  if(typeof hideGate==='function'){
+    var _h=hideGate;
+    hideGate=function(){ _h(); fxPageEnter(); };
+  }
+  // 图片尺寸在资源解码后可能变化，多次对齐
+  [120,400,900].forEach(function(t){ setTimeout(realignAll2,t); });
+  if(img && img.addEventListener) img.addEventListener('load',realignAll2);
+})();
+
+/* ===== GORGEOUS FX JS END ===== */
+</script>
+</body>
+</html>
